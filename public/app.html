@@ -598,6 +598,11 @@ const ETAPA_IDS = ["lista","proceso","terminadas"];
 const CLIENTES = {"01":"Mario","02":"Córdoba","03":"D.o.s","04":"Mar del Plata","S1":"Mario","S2":"Córdoba","S3":"D.o.s","S4":"Mar del Plata"};
 const RX = /^([A-Z0-9]{2})-(\d{8})-(\d{3})(?:-(\d{1,2}))?$/;
 const PAGE = 60;
+/* Permisos por cuenta: en Railway el servidor define window.USUAL_PERMISOS; en Claude no existe y se ve todo */
+const PERM = window.USUAL_PERMISOS || null;
+const puedeVer = k => !PERM || PERM.pestanas === "*" || PERM.pestanas.includes(STAGES[k] ? STAGES[k].tab : k);
+const puedeProc = k => !PERM || PERM.procesos === "*" || PERM.procesos.includes(k);
+const permite = f => !PERM || !!PERM[f];
 
 const S = { tab: "produccion", esAdmin: false, seg: { modo: "activas", desde: "", hasta: "", key: "", rows: [], loading: false, error: false, truncado: false }, prod: { lunes: "", key: "", doc: null, hechos: new Map(), atrasos: [], loading: true, unsub: null, add: null, edit: null, atr: null }, q: "", cajas: new Map(), loaded: false, stale: false, error: null,
   db: null, user: null, uid: null, canWrite: true, busy: new Set(), sel: new Set(), bulkBusy: null, pago: { desde: "", hasta: "", key: "", rows: [], loading: false, unsub: null, todos: false }, precios: { receta: 80, sol: 50 }, insumos: new Map(), insMovs: [], insVer: {}, est: { modo: "pedido", desde: "", hasta: "", linea: "todas", dist: "", modelo: "", color: "", lente: "", base: "", cajas: [], key: "", loading: false }, man: { codigo: "", rows: [{ color: "", seg: "", cant: "" }], lista: [], creando: null }, plVista: "previa", baseSel: {}, rep: { desde: "", hasta: "", resp: "", key: "", rows: [], loading: false, unsub: null }, filtroProc: {}, stock: new Map(), movs: [], carritos: { receta: { items: [], bultoActual: 1, cliente: "", remito: "", fecha: "", cats: {} }, sol: { items: [], bultoActual: 1, cliente: "", remito: "", fecha: "", cats: {} } }, linea: "receta", planillas: [], verPlanilla: false, confirmDesp: false, confirmVaciar: false, despBusy: null, printPed: null, printFmt: "a4x10", printExcl: new Set(), creado: null, info: new Set(), editInfo: null, editRows: [], shown: PAGE, resp: {}, recent: [], drawer: null, names: {} };
@@ -655,16 +660,16 @@ function renderTabs(){
   const activas = S.loaded ? [...S.cajas.values()].filter(c=>c.activa && enLinea(c)).length : "·";
   const ls = $("#linea"); if (ls && ls.value !== S.linea) ls.value = S.linea;
   document.documentElement.dataset.linea = S.linea;
-  $("#tabs").innerHTML = `<button data-tab="produccion" class="${S.tab==="produccion"?"on":""}" aria-pressed="${S.tab==="produccion"}">Producción semanal</button><span class="sep"></span>` + tabsLinea().map(p =>
+  $("#tabs").innerHTML = `<button data-tab="produccion" class="${S.tab==="produccion"?"on":""}" aria-pressed="${S.tab==="produccion"}">Producción semanal</button><span class="sep"></span>` + tabsLinea().filter(p => puedeVer(p.k)).map(p =>
     `<button data-tab="${p.k}" class="${S.tab===p.k?"on":""}" aria-pressed="${S.tab===p.k}">${esc(p.n)}<span class="n">${counts[p.k]}</span></button>`).join("")
     + `<span class="sep"></span>`
-    + `<button data-tab="seguimiento" class="${S.tab==="seguimiento"?"on":""}">Seguimiento<span class="n">${activas}</span></button>`
-    + `<button data-tab="estadisticas" class="${S.tab==="estadisticas"?"on":""}">Estadísticas</button>`
-    + `<button data-tab="insumos" class="${S.tab==="insumos"?"on":""}">Fundas y cajas</button>`
-    + `<button data-tab="pagos" class="${S.tab==="pagos"?"on":""}">Pago ensambladores</button>`
-    + (S.linea==="sol" ? `<button data-tab="stock" class="${S.tab==="stock"?"on":""}">Stock de lentes</button>` : "")
-    + `<button data-tab="imprimir" class="${S.tab==="imprimir"?"on":""}">Stickers y rótulos</button>`
-    + `<button data-tab="alta" class="${S.tab==="alta"?"on":""}">+ Cargar pedido</button>`;
+    + (puedeVer("seguimiento") ? `<button data-tab="seguimiento" class="${S.tab==="seguimiento"?"on":""}">Seguimiento<span class="n">${activas}</span></button>` : "")
+    + (puedeVer("estadisticas") ? `<button data-tab="estadisticas" class="${S.tab==="estadisticas"?"on":""}">Estadísticas</button>` : "")
+    + (puedeVer("insumos") ? `<button data-tab="insumos" class="${S.tab==="insumos"?"on":""}">Fundas y cajas</button>` : "")
+    + (puedeVer("pagos") ? `<button data-tab="pagos" class="${S.tab==="pagos"?"on":""}">Pago ensambladores</button>` : "")
+    + (S.linea==="sol" && puedeVer("stock") ? `<button data-tab="stock" class="${S.tab==="stock"?"on":""}">Stock de lentes</button>` : "")
+    + (puedeVer("imprimir") ? `<button data-tab="imprimir" class="${S.tab==="imprimir"?"on":""}">Stickers y rótulos</button>` : "")
+    + (puedeVer("alta") ? `<button data-tab="alta" class="${S.tab==="alta"?"on":""}">+ Cargar pedido</button>` : "");
 }
 function stepsHTML(c, current){
   const curTab = STAGES[current] ? STAGES[current].tab : current;
@@ -710,7 +715,7 @@ function infoHTML(c, soloVer){
   const cols = c.colores || []; const tot = totalColores(c);
   const dif = c.cantidad != null && cols.length && tot !== c.cantidad;
   return `<div class="infobox">
-    <div class="ib-head">Colores y cantidades${S.canWrite&&!soloVer?`<button class="link" data-infoedit="${esc(c.codigo)}">${cols.length?"Editar":"Cargar colores"}</button>`:""}</div>
+    <div class="ib-head">Colores y cantidades${S.canWrite&&permite("editarCajas")&&!soloVer?`<button class="link" data-infoedit="${esc(c.codigo)}">${cols.length?"Editar":"Cargar colores"}</button>`:""}</div>
     ${cols.length?`<div class="ib-list">${cols.map(x=>{ const sw = swatch(x.color); return `<div class="ib-row"><span class="sw" style="${sw?`background:${sw}`:""}"></span><span class="ib-c">${esc(x.color)}${x.cristal?` <small class="pat">· ${esc(x.cristal)}</small>`:x.patilla&&String(x.patilla).toLowerCase()!==String(x.color).toLowerCase()?` <small class="pat">/ ${esc(x.patilla)}</small>`:""}</span><b>${esc(x.cant ?? "—")}</b></div>`; }).join("")}</div>
     <div class="ib-tot ${dif?"dif":""}"><span>Total</span><b>${tot}</b>${dif?`<small>la caja dice ${c.cantidad}</small>`:""}</div>`:`<div class="ib-empty">Todavía no hay colores cargados para esta caja.</div>`}
   </div>`;
@@ -1848,7 +1853,7 @@ function renderInsumos(){
   const head = `<div class="head"><div><h2>Fundas y cajas</h2><p>Se descuentan solas al confirmar un despacho. Acá cargás ingresos, egresos sueltos y ajustes.</p></div></div>`;
   if (!S.loaded) return head + `<div class="empty"><b>Cargando…</b></div>`;
   const form = it => `<div class="ins-form"><input type="date" id="if-f-${esc(it.id)}" value="${today()}" aria-label="Fecha"><input type="text" id="if-d-${esc(it.id)}" placeholder="Descripción (ej. Ingreso #3920, Córdoba)" aria-label="Descripción"><input type="number" min="0" id="if-c-${esc(it.id)}" placeholder="Cant." aria-label="Cantidad">
-    <button class="btn" data-insmov="ingreso" data-insid="${esc(it.id)}">+ Ingreso</button><button class="btn" data-insmov="egreso" data-insid="${esc(it.id)}">− Egreso</button><button class="btn" data-insmov="ajuste" data-insid="${esc(it.id)}" title="Fija el saldo a esta cantidad (conteo real)">Fijar saldo</button></div>`;
+    <button class="btn" data-insmov="ingreso" data-insid="${esc(it.id)}">+ Ingreso</button><button class="btn" data-insmov="egreso" data-insid="${esc(it.id)}">− Egreso</button>${permite("ajusteInsumos")?`<button class="btn" data-insmov="ajuste" data-insid="${esc(it.id)}" title="Fija el saldo a esta cantidad (conteo real)">Fijar saldo</button>`:""}</div>`;
   return head + (!items.length ? `<div class="empty"><b>No hay fundas ni cajas cargadas</b>Agregá la primera abajo.</div>` : `<div class="ins-cards">${items.map(it => { const t = totalesInsumo(it); const mv = movsInsumo(it.id); const ver = S.insVer[it.id];
     return `<section class="pcard ins-card">
       <header><div><b>${esc(it.nombre)}</b><small>${esc(it.medida || "")}</small></div>
@@ -1860,7 +1865,7 @@ function renderInsumos(){
       </tbody></table></div>
       ${mv.length > 8 ? `<button class="link" style="margin:8px 14px" data-insver="${esc(it.id)}">${ver ? "Ver menos" : `Ver los ${mv.length} movimientos`}</button>` : ""}
     </section>`; }).join("")}</div>`) +
-    (S.canWrite ? `<h3 class="sub">Agregar funda o caja</h3><div class="panel row" style="flex-direction:row;align-items:flex-end;flex-wrap:wrap">
+    (S.canWrite && permite("nuevosInsumos") ? `<h3 class="sub">Agregar funda o caja</h3><div class="panel row" style="flex-direction:row;align-items:flex-end;flex-wrap:wrap">
       <div style="flex:1 1 220px"><label for="niNom">Nombre</label><br><input id="niNom" type="text" placeholder="Fundas receta" style="width:100%"></div>
       <div style="flex:0 1 180px"><label for="niMed">Medida (opcional)</label><br><input id="niMed" type="text" placeholder="40x30x30" style="width:100%"></div>
       <div><label for="niCant">Stock inicial</label><br><input id="niCant" type="number" min="0" style="width:120px"></div>
@@ -2134,6 +2139,7 @@ function renderAlta(){
   ${renderManual()}`;
 }
 function render(keepFocus){
+  if (!puedeVer(S.tab)) S.tab = "produccion";
   renderTabs();
   const ae = document.activeElement; const focusQ = keepFocus && ae && ae.id; const sel = ae && ae.selectionStart;
   const p = curProc();
@@ -2158,8 +2164,8 @@ function renderDrawer(){
     ${infoHTML(c, true)}
     ${(c.parciales||[]).length ? `<div class="infobox"><div class="ib-head">Despachos parciales${c.cantOriginal!=null?` · la caja tenía ${c.cantOriginal} u.`:""}</div>${c.parciales.map(pa => `<div class="ib-row"><span class="ib-c">${esc(fechaAR(pa.f))}${pa.remito?` · remito ${esc(pa.remito)}`:""} <small class="pat">${(pa.lineas||[]).map(l=>`${esc(l.color)} ${l.cant}`).join(", ")}</small></span><b>${pa.cant}</b></div>`).join("")}</div>` : ""}
     <div class="tl">${PROCESOS.flatMap(p=>GRUPOS[p.k]?[GRUPOS[p.k].L,GRUPOS[p.k].P]:[p]).filter(p=>aplica(p,c)).map(p=>{ const e = c.procesos && c.procesos[p.k]; const who = e && e.por ? (S.names[e.por]||"") : "";
-      return `<div><span>${esc(p.label||p.n)}${e&&e.f?`<small>${e.r?esc(e.r):""}${e.r&&who?" · ":""}${who?"por "+esc(who):""}</small>`:""}</span>${e&&e.f?`<span style="display:flex;gap:8px;align-items:center"><span class="when">${esc(fmt(e.f))}</span>${S.canWrite?`<button class="btn x" data-undo="${esc(c.codigo)}" data-k="${p.k}">Deshacer</button>`:""}</span>`:`<span class="pend">Pendiente</span>`}</div>`; }).join("")}</div>
-    ${S.canWrite?(c.activa?(S.confirmCancel?`<div class="confirm">¿Cancelar la caja ${esc(c.codigo)}? Sale de todas las listas.<div class="row"><button class="btn danger" id="cancelYes">Sí, cancelar</button><button class="btn" id="cancelNo">No</button></div></div>`:`<button class="btn danger" id="cancelAsk" style="align-self:start">Cancelar caja</button>`):`<button class="btn" id="reactivar" style="align-self:start">Volver a activar</button>`):""}
+      return `<div><span>${esc(p.label||p.n)}${e&&e.f?`<small>${e.r?esc(e.r):""}${e.r&&who?" · ":""}${who?"por "+esc(who):""}</small>`:""}</span>${e&&e.f?`<span style="display:flex;gap:8px;align-items:center"><span class="when">${esc(fmt(e.f))}</span>${S.canWrite&&puedeProc(p.k)?`<button class="btn x" data-undo="${esc(c.codigo)}" data-k="${p.k}">Deshacer</button>`:""}</span>`:`<span class="pend">Pendiente</span>`}</div>`; }).join("")}</div>
+    ${S.canWrite&&permite("cancelarCajas")?(c.activa?(S.confirmCancel?`<div class="confirm">¿Cancelar la caja ${esc(c.codigo)}? Sale de todas las listas.<div class="row"><button class="btn danger" id="cancelYes">Sí, cancelar</button><button class="btn" id="cancelNo">No</button></div></div>`:`<button class="btn danger" id="cancelAsk" style="align-self:start">Cancelar caja</button>`):`<button class="btn" id="reactivar" style="align-self:start">Volver a activar</button>`):""}
   </aside></div>`;
   const ids = Object.values(c.procesos||{}).map(e=>e&&e.por).filter(id=>id && !(id in S.names));
   if (ids.length && S.user && S.user.profiles) S.user.profiles([...new Set(ids)]).then(ps=>{ for (const id of ids) S.names[id] = (ps[id] && ps[id].name) || ""; renderDrawer(); }).catch(()=>{});
@@ -2248,6 +2254,7 @@ async function crearCajas(rows){
 function failed(e){
   const code = e && e.code;
   if (code === "sin_item" || code === "sin_lentes" || code === "sin_base"){ toast(esc(e.message), null, true); return; }
+  if (code === "sin_permiso"){ toast("Tu cuenta no tiene permiso para hacer esto.", null, true); return; }
   if (code === "invalid_argument"){ S.canWrite = false; toast("No tenés permiso para modificar. Pedile al dueño acceso de Colaborador.", null, true); }
   else if (code === "quota_exceeded") toast("La base llegó a su límite de cajas. Avisá para archivar las despachadas.", null, true);
   else toast("No se pudo guardar. Probá de nuevo en unos segundos.", null, true);

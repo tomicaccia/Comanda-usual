@@ -8,21 +8,63 @@ const PORT = Number(Bun.env.PORT || 3000);
 const DIR = import.meta.dir;
 
 /* ---------------- Roles y permisos ----------------
-   Por ahora solo existe "admin" (acceso a todo).
-   Para sumar cuentas limitadas se agrega un rol acá:
-   - leer / escribir: "*" o lista de colecciones
-   - pestanas: "*" o lista de pestañas visibles en la app */
-type Rol = { nombre: string; leer: "*" | string[]; escribir: "*" | string[]; pestanas: "*" | string[]; usuarios?: boolean };
+   Cada rol define:
+   - pestanas: pestañas visibles en la app ("*" = todas)
+   - escribir: colecciones que puede modificar ("*" = todas)
+   - procesos: pasos de una caja que puede marcar o deshacer ("*" = todos)
+   - camposCaja: otros campos de la caja que puede cambiar (además de los procesos)
+   - permisos sueltos: editarCajas, cancelarCajas, ajusteInsumos, nuevosInsumos, usuarios
+   Todos leen todo; lo que se controla es qué ve cada uno y qué puede cambiar. */
+type Rol = {
+  nombre: string; pestanas: "*" | string[]; escribir: "*" | string[]; procesos: "*" | string[]; camposCaja: "*" | string[];
+  editarCajas?: boolean; cancelarCajas?: boolean; ajusteInsumos?: boolean; nuevosInsumos?: boolean; usuarios?: boolean;
+};
+// Base común: Producción semanal + procesos normales de las dos líneas + Seguimiento
+const BASE_PESTANAS = ["produccion", "frentes", "patillas", "laser", "torno", "lentillas", "seguimiento"];
+const BASE_PROCESOS = ["frentes", "patillas", "laser", "tornoEnv", "tornoEnt", "lentillas"];
+const BASE_COLECCIONES = ["cajas", "registros", "prodHecho", "prodAtraso"];
+const CAMPOS_DESPACHO = ["activa", "fDesp", "parciales", "colOriginal", "cantOriginal", "colores", "cantidad", "fDespParcial"];
 const ROLES: Record<string, Rol> = {
-  admin: { nombre: "Administrador", leer: "*", escribir: "*", pestanas: "*", usuarios: true },
+  admin: { nombre: "Administrador", pestanas: "*", escribir: "*", procesos: "*", camposCaja: "*", editarCajas: true, cancelarCajas: true, ajusteInsumos: true, nuevosInsumos: true, usuarios: true },
+  operadores: { nombre: "Operadores", pestanas: BASE_PESTANAS, escribir: BASE_COLECCIONES, procesos: BASE_PROCESOS, camposCaja: [] },
+  ensambladores: { nombre: "Ensambladores", pestanas: [...BASE_PESTANAS, "ensamblado"], escribir: BASE_COLECCIONES, procesos: [...BASE_PROCESOS, "ensEnv", "ensRec"], camposCaja: [] },
+  despachos: { nombre: "Despachos", pestanas: [...BASE_PESTANAS, "despacho", "insumos"], escribir: [...BASE_COLECCIONES, "despacho", "planillas", "insumoMov"], procesos: [...BASE_PROCESOS, "despacho"], camposCaja: CAMPOS_DESPACHO },
+  pagos: { nombre: "Pagos", pestanas: [...BASE_PESTANAS, "ensamblado", "pagos"], escribir: [...BASE_COLECCIONES, "config"], procesos: [...BASE_PROCESOS, "ensEnv", "ensRec"], camposCaja: [] },
+  calibrado: { nombre: "Calibrado Sol", pestanas: [...BASE_PESTANAS, "calibrado", "stock"], escribir: [...BASE_COLECCIONES, "stock", "stockMov"], procesos: [...BASE_PROCESOS, "calibrado"], camposCaja: [] },
 };
 const rolDe = (u: Usuario) => ROLES[u.rol] || null;
 const raiz = (coll: string) => coll.split("/")[0];
+const incluye = (l: "*" | string[], x: string) => l === "*" || l.includes(x);
 const puede = (u: Usuario, accion: "leer" | "escribir", coll: string) => {
   const r = rolDe(u); if (!r) return false;
+  if (accion === "leer") return true;
   // Producción semanal: los objetivos los carga solo el admin; marcar cumplidos (prodHecho) y atrasos (prodAtraso) siguen las reglas del rol
-  if (accion === "escribir" && raiz(coll) === "produccion" && !r.usuarios) return false;
-  const p = r[accion]; return p === "*" || p.includes(raiz(coll));
+  if (raiz(coll) === "produccion" && !r.usuarios) return false;
+  return incluye(r.escribir, raiz(coll));
+};
+const igual = (a: any, b: any) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+// Revisa campo por campo lo que cambia una escritura; devuelve el motivo si no está permitido
+function controlarEscritura(u: Usuario, acc: string, c: string, prev: any, nuevo: any): string | null {
+  const r = rolDe(u); if (!r) return "Cuenta sin rol";
+  if (r.camposCaja === "*" && r.procesos === "*") return null; // admin
+  const col = raiz(c);
+  if (col === "cajas") {
+    if (acc !== "update" || prev === undefined) return "Solo el administrador crea o borra cajas";
+    const claves = new Set([...Object.keys(prev || {}), ...Object.keys(nuevo || {})]);
+    for (const k of claves) {
+      if (igual(prev?.[k], nuevo?.[k])) continue;
+      if (k === "procesos") {
+        const pk = new Set([...Object.keys(prev?.procesos || {}), ...Object.keys(nuevo?.procesos || {})]);
+        for (const x of pk) if (!igual(prev?.procesos?.[x], nuevo?.procesos?.[x]) && !incluye(r.procesos, x)) return `Tu cuenta no puede cambiar ${x}`;
+      } else if (!incluye(r.camposCaja, k)) return `Tu cuenta no puede cambiar ${k}`;
+    }
+  }
+  if (col === "insumoMov" && !r.ajusteInsumos && ((nuevo && nuevo.tipo === "ajuste") || (prev && prev.tipo === "ajuste"))) return "Fijar saldo es solo para el administrador";
+  return null;
+}
+const permisosApp = (u: Usuario) => {
+  const r = rolDe(u)!;
+  return { rol: u.rol, pestanas: r.pestanas, procesos: r.procesos, editarCajas: !!r.editarCajas, cancelarCajas: !!r.cancelarCajas, ajusteInsumos: !!r.ajusteInsumos, nuevosInsumos: !!r.nuevosInsumos };
 };
 
 /* ---------------- Almacenamiento ---------------- */
@@ -71,6 +113,19 @@ async function iniciarBase() {
       console.log(`Cuenta admin creada: ${u.usuario}`);
     }
   }
+  // Cuentas del equipo: variable CUENTAS = [{usuario, nombre, rol, hash}] (hash de Bun.password)
+  if (Bun.env.CUENTAS) {
+    try {
+      for (const x of JSON.parse(Bun.env.CUENTAS)) {
+        const usuario = String(x.usuario || "").toLowerCase();
+        if (!usuario || !x.hash || !ROLES[x.rol]) { console.error("Cuenta inválida en CUENTAS:", usuario || "(sin usuario)"); continue; }
+        if ([...usuarios.values()].some(v => v.usuario === usuario)) continue;
+        const id = "u_" + Buffer.from(crypto.getRandomValues(new Uint8Array(15))).toString("base64url");
+        await guardarUsuario({ id, usuario, nombre: x.nombre || usuario, rol: x.rol, pass: x.hash, activo: true });
+        console.log(`Cuenta creada: ${usuario} (${x.rol})`);
+      }
+    } catch (e) { console.error("No se pudo leer CUENTAS:", e); }
+  }
 }
 function col(c: string) { let m = docs.get(c); if (!m) { m = new Map(); docs.set(c, m); } return m; }
 async function guardar(c: string, id: string, data: any) {
@@ -116,7 +171,7 @@ const cookieSesion = (req: Request, token: string, maxAge: number) =>
 // Límite de intentos de login por IP: 10 cada 15 minutos
 const intentos = new Map<string, number[]>();
 function ipDe(req: Request, server: any) { return (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || server.requestIP(req)?.address || "?"; }
-function bloqueado(ip: string) { const ahora = Date.now(); const l = (intentos.get(ip) || []).filter(t => ahora - t < 15 * 60e3); intentos.set(ip, l); return l.length >= 10; }
+function bloqueado(clave: string, max = 10) { const ahora = Date.now(); const l = (intentos.get(clave) || []).filter(t => ahora - t < 15 * 60e3); intentos.set(clave, l); return l.length >= max; }
 
 /* ---------------- Rutas y consultas ---------------- */
 const SEG = /^[A-Za-z0-9_\-.~:@+]+$/;
@@ -184,7 +239,7 @@ setInterval(() => { const p = enc.encode(`: ping\n\n`); for (const o of oyentes)
 let APP = "";
 async function cargarApp() {
   const html = await Bun.file(DIR + "/public/app.html").text();
-  APP = html.replace("<head>", `<head><script src="/shim.js?v=${Date.now()}"></script>`);
+  APP = html.replace("<head>", `<head><!--PERMISOS--><script src="/shim.js?v=${Date.now()}"></script>`);
 }
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ESC[c]);
@@ -247,13 +302,13 @@ Bun.serve({
         const f = await req.formData();
         const usuario = String(f.get("usuario") || "").trim().toLowerCase();
         const clave = String(f.get("clave") || "");
-        if (bloqueado(ip)) return html(loginHTML("Demasiados intentos. Probá de nuevo en unos minutos.", usuario), 429);
+        if (bloqueado(ip) || bloqueado("u:" + usuario, 15)) return html(loginHTML("Demasiados intentos. Probá de nuevo en unos minutos.", usuario), 429);
         const u = [...usuarios.values()].find(x => x.usuario === usuario && x.activo);
         if (!u || !(await Bun.password.verify(clave, u.pass))) {
-          intentos.get(ip)!.push(Date.now());
+          intentos.get(ip)!.push(Date.now()); intentos.get("u:" + usuario)!.push(Date.now());
           return html(loginHTML("Usuario o contraseña incorrectos", usuario), 401);
         }
-        intentos.delete(ip);
+        intentos.delete(ip); intentos.delete("u:" + usuario);
         const token = await crearSesion(u.id);
         return ir("/", { "set-cookie": cookieSesion(req, token, DIAS_SESION * 86400) });
       }
@@ -262,7 +317,7 @@ Bun.serve({
       const u = usuarioDe(req);
       if (!u) return p.startsWith("/api/") ? json({ code: "revoked", message: "Sesión vencida" }, 401) : ir("/login");
 
-      if (p === "/" || p === "/index.html") return html(APP);
+      if (p === "/" || p === "/index.html") return html(APP.replace("<!--PERMISOS-->", `<script>window.USUAL_PERMISOS=${JSON.stringify(permisosApp(u)).replace(/</g, "\\u003c")}</script>`));
       if (p === "/shim.js") return new Response(Bun.file(DIR + "/public/shim.js"), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" } });
       if (p === "/clave" && req.method === "GET") return html(claveHTML());
       if (p === "/clave" && req.method === "POST") {
@@ -304,15 +359,18 @@ Bun.serve({
         }
         const { c, id } = rutaDoc(b.path);
         if (acc === "get") return json({ data: puede(u, "leer", c) ? col(c).get(id) ?? null : null });
-        if (!puede(u, "escribir", c)) throw new Err("invalid_argument", "Sin permiso para modificar esto", 403);
+        if (!puede(u, "escribir", c)) throw new Err("sin_permiso", "Tu cuenta no tiene permiso para modificar esto", 403);
         if (acc === "set" || acc === "update") {
           if (!esObj(b.data)) throw new Err("invalid_argument", "El documento tiene que ser un objeto");
           if (JSON.stringify(b.data).length > 256 * 1024) throw new Err("invalid_argument", "Documento demasiado grande");
           let data = b.data;
-          if (acc === "update") { const prev = col(c).get(id); if (prev === undefined) throw new Err("invalid_argument", "El documento no existe"); data = fusionar(prev, b.data); }
+          const prev = col(c).get(id);
+          if (acc === "update") { if (prev === undefined) throw new Err("invalid_argument", "El documento no existe"); data = fusionar(prev, b.data); }
+          const motivo = controlarEscritura(u, prev === undefined ? "set" : acc, c, prev, data);
+          if (motivo) throw new Err("sin_permiso", motivo, 403);
           await guardar(c, id, data); avisar(c, id); return json({ ok: true });
         }
-        if (acc === "delete") { await borrar(c, id); avisar(c, id); return json({ ok: true }); }
+        if (acc === "delete") { const motivo = controlarEscritura(u, "delete", c, col(c).get(id), undefined); if (motivo) throw new Err("sin_permiso", motivo, 403); await borrar(c, id); avisar(c, id); return json({ ok: true }); }
       }
       return new Response("No encontrado", { status: 404 });
     } catch (e: any) {
