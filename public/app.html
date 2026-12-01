@@ -313,6 +313,14 @@ tbody tr:hover td{background:var(--surface-2)}
 .stock-grid td.r,.stock-grid th.r{text-align:right;font-family:var(--f-mono)}
 .stock-grid td.st{font-weight:600;color:var(--ink)}
 .stock-grid tr.neg td.st{color:var(--late)}
+.pz-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.pz-tools input[type=search]{flex:1 1 220px;max-width:340px}
+.pz-grupo{margin:18px 0 8px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.stock-grid tr.bajo td.st{color:var(--warn)}
+.stock-grid td.mut,.stock-grid th.mut{color:var(--muted)}
+.pz-meta{margin-top:14px;font-size:12px;color:var(--muted)}
+.pz-up{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.pz-up input{display:none}
 .mv{display:flex;gap:4px;align-items:center}
 .mv input{width:72px;font:500 12.5px var(--f-mono);background:var(--bg);border:1px solid var(--line-2);border-radius:6px;color:var(--ink);padding:5px 6px}
 .mv .btn{padding:5px 8px;font-size:12px}
@@ -608,7 +616,9 @@ const S = { tab: "produccion", esAdmin: false, seg: { modo: "activas", desde: ""
   db: null, user: null, uid: null, canWrite: true, busy: new Set(), sel: new Set(), bulkBusy: null, pago: { desde: "", hasta: "", key: "", rows: [], loading: false, unsub: null, todos: false }, precios: { receta: 80, sol: 50 }, insumos: new Map(), insMovs: [], insVer: {}, est: { modo: "pedido", desde: "", hasta: "", linea: "todas", dist: "", modelo: "", color: "", lente: "", base: "", cajas: [], key: "", loading: false }, man: { codigo: "", rows: [{ color: "", seg: "", cant: "" }], lista: [], creando: null }, plVista: "previa", baseSel: {}, rep: { desde: "", hasta: "", resp: "", key: "", rows: [], loading: false, unsub: null }, filtroProc: {}, stock: new Map(), movs: [], carritos: { receta: { items: [], bultoActual: 1, cliente: "", remito: "", fecha: "", cats: {} }, sol: { items: [], bultoActual: 1, cliente: "", remito: "", fecha: "", cats: {} } }, linea: "receta", planillas: [], verPlanilla: false, confirmDesp: false, confirmVaciar: false, despBusy: null, printPed: null, printFmt: "a4x10", printExcl: new Set(), creado: null, info: new Set(), editInfo: null, editRows: [], shown: PAGE, resp: {}, recent: [], drawer: null, names: {} };
 Object.defineProperty(S, "carrito", { get(){ return S.carritos[S.linea]; }, set(v){ S.carritos[S.linea] = v; } });
 try { const l = localStorage.getItem("cu.linea"); if (l === "sol" || l === "receta") S.linea = l; } catch(e) {}
-S.etapas = {ensamblado:"lista", torno:"lista"}; S.vista = "grilla";
+S.etapas = {ensamblado:"lista", torno:"lista"};
+S.pz = new Map(); S.pzMeta = {}; S.pzv = { tipo: "frentes", q: "", filtro: "todos", busy: null, res: null };
+try { const t = localStorage.getItem("cu.pz"); if (t === "patillas" || t === "frentes") S.pzv.tipo = t; } catch(e) {} S.vista = "grilla";
 try { const f = localStorage.getItem("cu.fmt"); if (f) S.printFmt = f; } catch(e) {}
 try { const v = localStorage.getItem("cu.vista"); if (v === "lista" || v === "grilla") S.vista = v; } catch(e) {}
 try { const t = localStorage.getItem("cu.tab"); if (t) S.tab = t; const et = JSON.parse(localStorage.getItem("cu.etapas")||"{}"); for (const k in S.etapas) if (ETAPA_IDS.includes(et[k])) S.etapas[k] = et[k]; const r = JSON.parse(localStorage.getItem("cu.resp")||"{}"); S.resp = r; } catch(e) {}
@@ -666,6 +676,7 @@ function renderTabs(){
     + (puedeVer("seguimiento") ? `<button data-tab="seguimiento" class="${S.tab==="seguimiento"?"on":""}">Seguimiento<span class="n">${activas}</span></button>` : "")
     + (puedeVer("estadisticas") ? `<button data-tab="estadisticas" class="${S.tab==="estadisticas"?"on":""}">Estadísticas</button>` : "")
     + (puedeVer("insumos") ? `<button data-tab="insumos" class="${S.tab==="insumos"?"on":""}">Fundas y cajas</button>` : "")
+    + (puedeVer("piezas") ? `<button data-tab="piezas" class="${S.tab==="piezas"?"on":""}">Stock frentes y patillas</button>` : "")
     + (puedeVer("pagos") ? `<button data-tab="pagos" class="${S.tab==="pagos"?"on":""}">Pago ensambladores</button>` : "")
     + (S.linea==="sol" && puedeVer("stock") ? `<button data-tab="stock" class="${S.tab==="stock"?"on":""}">Stock de lentes</button>` : "")
     + (puedeVer("imprimir") ? `<button data-tab="imprimir" class="${S.tab==="imprimir"?"on":""}">Stickers y rótulos</button>` : "")
@@ -1890,6 +1901,111 @@ async function nuevoInsumo(){
   try { await S.db.collection("insumos").doc(id).set({ nombre, medida, inicial: cant, fechaInicial: today(), orden: S.insumos.size + 1 }); toast(`Agregado ${esc(nombre)}`); } catch(e){ failed(e); }
 }
 
+/* ---------- Stock de frentes y patillas (foto del Excel; más adelante se descuenta por proceso) ---------- */
+const PZ = {
+  frentes:  { n: "Frentes",  factor: 220, unidad: "frentes", cols: [["dep","Depósito"],["tur","Turdera"]] },
+  patillas: { n: "Patillas", factor: 500, unidad: "pares",   cols: [["stock","Stock"],["laser","Grabado láser"]] },
+};
+const pzNum = v => { const n = Number(String(v ?? "").replace(",", ".")); return isFinite(n) ? n : 0; };
+const pzTotal = (tipo, c) => PZ[tipo].cols.reduce((a, [k]) => a + pzNum(c[k]), 0);
+function pzModelos(tipo){ return [...S.pz.values()].filter(m => m.tipo === tipo).sort((a,b) => (a.orden||0) - (b.orden||0)); }
+/* Lee el Excel de stock: detecta solo si es el de frentes (Depósito / Turdera) o el de patillas (Grabado Laser) */
+function leerStockPiezas(XLSX, wb){
+  const H = v => normCol(v);
+  for (const name of wb.SheetNames){
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: "" });
+    for (let i = 0; i < Math.min(rows.length, 10); i++){
+      const h = rows[i].map(H); const ix = k => h.indexOf(k);
+      const iCol = ix("color"); if (iCol < 0) continue;
+      let tipo = null;
+      if (ix("deposito") >= 0 && ix("turdera") >= 0) tipo = "frentes";
+      else if (ix("grabado laser") >= 0 && ix("stock") >= 0) tipo = "patillas";
+      if (!tipo) continue;
+      const iMod = ix("modelo") >= 0 ? ix("modelo") : Math.max(0, (ix("codigo") >= 0 ? ix("codigo") : iCol) - 1);
+      const iCod = ix("codigo"), iIdeal = ix("ideal");
+      const map = tipo === "frentes" ? { dep: ix("deposito"), tur: ix("turdera") } : { stock: ix("stock"), laser: ix("grabado laser") };
+      const mods = []; let grupo = "", cur = null;
+      for (const r of rows.slice(i + 1)){
+        const mod = String(r[iMod] ?? "").trim(), col = String(r[iCol] ?? "").trim();
+        if (mod && !col){ if (tipo === "patillas" && Object.values(map).every(k => r[k] === "" || r[k] == null)){ grupo = mod; cur = null; } continue; }
+        if (!mod || !col) continue;
+        if (!cur || cur.modelo !== mod || cur.grupo !== grupo){ cur = { tipo, modelo: mod, grupo, orden: mods.length + 1, colores: [] }; mods.push(cur); }
+        const c = { color: col };
+        if (iCod >= 0 && r[iCod] !== "") c.cod = pzNum(r[iCod]);
+        if (iIdeal >= 0 && r[iIdeal] !== "") c.ideal = Math.round(pzNum(r[iIdeal]) * 10) / 10;
+        for (const k in map) c[k] = pzNum(r[map[k]]);
+        cur.colores.push(c);
+      }
+      if (mods.length) return { tipo, hoja: name, mods };
+    }
+  }
+  return null;
+}
+async function subirPiezas(file){
+  if (!S.db){ toast("Todavía no hay conexión con la base.", null, true); return; }
+  S.pzv.busy = "Leyendo el Excel…"; S.pzv.res = null; render();
+  let r = null;
+  try { const XLSX = await cargarXLSX(); const wb = XLSX.read(await file.arrayBuffer(), { type: "array" }); r = leerStockPiezas(XLSX, wb); }
+  catch(e){ S.pzv.busy = null; toast(e && e.message === "carga" ? "No se pudo cargar el lector de Excel. Revisá la conexión." : "No pude leer este archivo.", null, true); render(); return; }
+  if (!r){ S.pzv.busy = null; toast("No encontré la hoja de stock (columnas Depósito / Turdera o Stock / Grabado Laser).", null, true); render(); return; }
+  const P = PZ[r.tipo]; const ids = new Set();
+  try {
+    let n = 0;
+    for (const m of r.mods){
+      const id = `${r.tipo}-${String(m.orden).padStart(3,"0")}-${m.modelo}`.replace(/[^A-Za-z0-9-]+/g, "_"); ids.add(id);
+      await S.db.collection("piezas").doc(id).set(m); n++;
+      S.pzv.busy = `Subiendo ${P.n.toLowerCase()}… ${n}/${r.mods.length} modelos`; render(true);
+    }
+    for (const m of pzModelos(r.tipo)) if (!ids.has(m.id)) await S.db.collection("piezas").doc(m.id).delete();
+    const filas = r.mods.reduce((a,m) => a + m.colores.length, 0), unid = r.mods.reduce((a,m) => a + m.colores.reduce((b,c) => b + pzTotal(r.tipo, c), 0), 0);
+    const meta = { archivo: file.name, hoja: r.hoja, fecha: today(), at: Date.now(), modelos: r.mods.length, filas, unid, ...(S.uid ? { por: S.uid } : {}) };
+    await S.db.doc("config/piezas_" + r.tipo).set(meta);
+    S.pzv.tipo = r.tipo; S.pzv.res = { tipo: r.tipo, ...meta };
+    toast(`${P.n}: ${r.mods.length} modelos y ${filas} colores cargados`);
+  } catch(e){ failed(e); }
+  S.pzv.busy = null; render();
+}
+function renderPiezas(){
+  const V = S.pzv, tipo = V.tipo, P = PZ[tipo], meta = S.pzMeta[tipo];
+  const head = `<div class="head"><div><h2>Stock de frentes y patillas</h2><p>Por ahora es la foto del Excel de stock. Más adelante se va a descontar solo con cada proceso.</p></div></div>`;
+  const zona = S.canWrite ? `<label class="dropzone chica" for="pzFile" style="margin-bottom:14px">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
+      <span><b>${V.busy ? esc(V.busy) : "Subir Excel de stock"}</b><small>Stock_Frentes o Stock_Patillas (.xlsx). Reemplaza el stock de ese tipo con lo que diga el archivo.</small></span>
+      <input type="file" id="pzFile" accept=".xlsx,.xls" hidden ${V.busy ? "disabled" : ""}></label>` : "";
+  const res = V.res ? `<div class="done-card"><div><b>${esc(PZ[V.res.tipo].n)} cargados</b><small>${nfmt(V.res.modelos)} modelos · ${nfmt(V.res.filas)} colores · ${nfmt(V.res.unid)} unidades (${nfmt(V.res.unid * PZ[V.res.tipo].factor)} ${PZ[V.res.tipo].unidad}) de “${esc(V.res.archivo)}”.</small></div><button class="btn" id="pzImpOk">Listo</button></div>` : "";
+  const tabs = `<span class="views">${Object.keys(PZ).map(k => `<button data-pztipo="${k}" class="${tipo===k?"on":""}">${PZ[k].n}</button>`).join("")}</span>`;
+  const mods = pzModelos(tipo);
+  if (!S.loaded) return head + `<div class="empty"><b>Cargando…</b></div>`;
+  if (!mods.length) return head + res + zona + `<div class="pz-tools">${tabs}</div><div class="empty"><b>Todavía no hay stock de ${P.n.toLowerCase()} cargado</b>Subí el Excel de stock de ${P.n.toLowerCase()} con el recuadro de arriba.</div>`;
+  const conIdeal = tipo === "frentes";
+  const estadoC = c => { const t = pzTotal(tipo, c); return t <= 0 ? "neg" : conIdeal && c.ideal != null && t < c.ideal ? "bajo" : ""; };
+  let unid = 0, sin = 0, bajo = 0, colores = 0;
+  for (const m of mods) for (const c of m.colores || []){ colores++; unid += pzTotal(tipo, c); const e = estadoC(c); if (e === "neg") sin++; else if (e === "bajo") bajo++; }
+  const q = normCol(V.q);
+  const pasa = (m, c) => (!q || normCol(m.modelo).includes(q) || normCol(c.color).includes(q) || normCol(m.grupo).includes(q)) && (V.filtro === "todos" || (V.filtro === "sin" ? estadoC(c) === "neg" : estadoC(c) !== ""));
+  const vis = mods.map(m => ({ m, cs: (m.colores || []).filter(c => pasa(m, c)) })).filter(x => x.cs.length);
+  const kpis = `<div class="kpis" style="margin-bottom:12px">
+    <div class="kpi"><span>Unidades</span><b>${nfmt(unid)}</b><small>${nfmt(unid * P.factor)} ${P.unidad} (×${P.factor})</small></div>
+    <div class="kpi"><span>Modelos / colores</span><b>${nfmt(mods.length)}</b><small>${nfmt(colores)} colores</small></div>
+    <div class="kpi"><span>Sin stock</span><b class="${sin?"lateb":""}">${nfmt(sin)}</b><small>colores en 0 o negativo</small></div>
+    ${conIdeal ? `<div class="kpi"><span>Bajo el ideal</span><b>${nfmt(bajo)}</b><small>colores con stock menor al ideal</small></div>` : ""}</div>`;
+  const filtros = [["todos","Todos"],["sin","Sin stock"],...(conIdeal ? [["ideal","Bajo ideal o sin stock"]] : [])];
+  const tools = `<div class="pz-tools">${tabs}<input type="search" id="pzQ" value="${esc(V.q)}" placeholder="Buscar modelo o color" aria-label="Buscar modelo o color">
+    <span class="views">${filtros.map(([k,n]) => `<button data-pzfiltro="${k}" class="${V.filtro===k?"on":""}">${n}</button>`).join("")}</span></div>`;
+  const card = ({ m, cs }) => { const tm = (m.colores || []).reduce((a,c) => a + pzTotal(tipo, c), 0);
+    return `<section class="pcard"><header><div><b>${esc(m.modelo)}</b><small>${(m.colores||[]).length} colores</small></div><div class="ins-tot"><span class="saldo ${tm<=0?"neg":""}">Total <b>${nfmt(tm)}</b></span><span>${nfmt(tm * P.factor)} ${P.unidad}</span></div></header>
+      <div class="tablewrap flat"><table><thead><tr>${conIdeal?`<th class="mut">Cód.</th>`:""}<th>Color</th>${conIdeal?`<th class="r mut">Ideal</th>`:""}${P.cols.map(([,n]) => `<th class="r">${n}</th>`).join("")}<th class="r">Total</th><th class="r mut">${P.unidad[0].toUpperCase()+P.unidad.slice(1)}</th></tr></thead><tbody>
+      ${cs.map(c => { const t = pzTotal(tipo, c); return `<tr class="${estadoC(c)}">${conIdeal?`<td class="mut">${esc(c.cod ?? "")}</td>`:""}<td>${esc(c.color)}</td>${conIdeal?`<td class="r mut">${c.ideal != null ? nfmt(c.ideal) : ""}</td>`:""}${P.cols.map(([k]) => `<td class="r">${nfmt(pzNum(c[k]))}</td>`).join("")}<td class="r st">${nfmt(t)}</td><td class="r mut">${nfmt(t * P.factor)}</td></tr>`; }).join("")}
+      </tbody></table></div></section>`; };
+  let cuerpo = "";
+  if (!vis.length) cuerpo = `<div class="empty"><b>Nada coincide con la búsqueda</b>Probá con otro modelo o color.</div>`;
+  else if (tipo === "patillas"){ const grupos = []; for (const x of vis){ const g = grupos[grupos.length - 1]; if (g && g.n === (x.m.grupo || "")) g.l.push(x); else grupos.push({ n: x.m.grupo || "", l: [x] }); }
+    cuerpo = grupos.map(g => (g.n ? `<h3 class="pz-grupo">${esc(g.n)}</h3>` : "") + `<div class="stock-grid">${g.l.map(card).join("")}</div>`).join(""); }
+  else cuerpo = `<div class="stock-grid">${vis.map(card).join("")}</div>`;
+  const pie = meta ? `<div class="pz-meta">Cargado de “${esc(meta.archivo)}” el ${esc(fechaAR(meta.fecha))}${meta.por && nombreDe(meta.por) ? ` por ${esc(nombreDe(meta.por))}` : ""}. Total cada ${P.factor} ${P.unidad} = 1 unidad, como en el Excel.</div>` : "";
+  return head + res + zona + kpis + tools + cuerpo + pie;
+}
+
 /* ---------- Producción semanal (objetivos por sector y día) ---------- */
 const PROD_FILAS = [
   { id: "sepFre", g: "Separado", n: "Frentes" }, { id: "sepPat", g: "Separado", n: "Patillas" },
@@ -2143,7 +2259,7 @@ function render(keepFocus){
   renderTabs();
   const ae = document.activeElement; const focusQ = keepFocus && ae && ae.id; const sel = ae && ae.selectionStart;
   const p = curProc();
-  $("#main").innerHTML = S.tab==="produccion" ? renderProduccion() : S.tab==="stock" ? renderStock() : S.tab==="despacho" ? renderDespacho() : p ? renderProceso(p) : GRUPOS[S.tab] ? renderTerminadas(GRUPOS[S.tab]) : S.tab==="pagos" ? renderPagos() : S.tab==="insumos" ? renderInsumos() : S.tab==="estadisticas" ? renderEstadisticas() : S.tab==="seguimiento" ? renderSeguimiento() : S.tab==="imprimir" ? renderImprimir() : renderAlta();
+  $("#main").innerHTML = S.tab==="produccion" ? renderProduccion() : S.tab==="stock" ? renderStock() : S.tab==="despacho" ? renderDespacho() : p ? renderProceso(p) : GRUPOS[S.tab] ? renderTerminadas(GRUPOS[S.tab]) : S.tab==="pagos" ? renderPagos() : S.tab==="insumos" ? renderInsumos() : S.tab==="piezas" ? renderPiezas() : S.tab==="estadisticas" ? renderEstadisticas() : S.tab==="seguimiento" ? renderSeguimiento() : S.tab==="imprimir" ? renderImprimir() : renderAlta();
   if (focusQ){ const el = document.getElementById(focusQ); if (el){ el.focus(); try{ el.setSelectionRange(sel,sel);}catch(e){} } }
   renderDrawer();
   $("#dot").className = "dot" + (S.loaded && !S.stale ? " live" : "");
@@ -2264,6 +2380,8 @@ function failed(e){
 document.addEventListener("click", async ev => {
   const t = ev.target.closest("button, .drawer-bg"); if (!t) return;
   if (t.dataset && Object.keys(t.dataset).some(k => /^(prod|atr)/.test(k))){ prodClick(t); return; }
+  if (t.dataset && (t.dataset.pztipo || t.dataset.pzfiltro)){ if (t.dataset.pztipo){ S.pzv.tipo = t.dataset.pztipo; if (S.pzv.tipo === "patillas" && S.pzv.filtro === "ideal") S.pzv.filtro = "todos"; } else S.pzv.filtro = t.dataset.pzfiltro; try{localStorage.setItem("cu.pz", S.pzv.tipo);}catch(e){} render(); return; }
+  if (t.id === "pzImpOk"){ S.pzv.res = null; render(); return; }
   if (t.dataset && t.dataset.segr){ [S.seg.desde, S.seg.hasta] = rangoEst(t.dataset.segr); S.shown = PAGE; render(); return; }
   if (t.id === "segRefresh"){ cargarSegDesp(true); render(); return; }
   if (t.dataset.info){ const id = t.dataset.info; if (S.info.has(id)){ S.info.delete(id); if (S.editInfo===id) S.editInfo=null; } else { S.info.add(id); if (!(S.cajas.get(id)?.colores||[]).length && S.canWrite){ S.editInfo = id; S.editRows = [{color:"",cant:""}]; } } render(true); return; }
@@ -2349,6 +2467,7 @@ document.addEventListener("click", async ev => {
 let scanT;
 document.addEventListener("input", ev => {
   const t = ev.target;
+  if (t.id === "pzQ"){ S.pzv.q = t.value; render(true); return; }
   if (t.id === "q"){ S.q = t.value; S.shown = PAGE; clearTimeout(scanT); render(true); }
   if (t.dataset && t.dataset.ci != null){ const r = S.editRows[+t.dataset.ci]; if (r) r[t.dataset.cf] = t.value; return; }
   if (t.id === "manCod"){ S.man.codigo = t.value.toUpperCase(); render(true); return; }
@@ -2377,11 +2496,12 @@ document.addEventListener("change", ev => {
   if (t.dataset && t.dataset.base){ if (t.value) S.baseSel[t.dataset.base] = t.value; else delete S.baseSel[t.dataset.base]; render(true); return; }
   if (t.id === "linea"){ S.linea = t.value === "sol" ? "sol" : "receta"; try{localStorage.setItem("cu.linea",S.linea);}catch(e){}
     S.sel.clear(); S.q = ""; S.shown = PAGE; S.verPlanilla = false; S.confirmDesp = false; S.printPed = null; S.printExcl.clear();
-    if (!tabsLinea().some(p=>p.k===S.tab) && !["produccion","seguimiento","alta","imprimir","estadisticas","insumos","pagos"].includes(S.tab) && !(S.tab==="stock" && S.linea==="sol")) S.tab = "frentes";
+    if (!tabsLinea().some(p=>p.k===S.tab) && !["produccion","seguimiento","alta","imprimir","estadisticas","insumos","piezas","pagos"].includes(S.tab) && !(S.tab==="stock" && S.linea==="sol")) S.tab = "frentes";
     render(); return; }
   if (t.dataset && t.dataset.incl){ if (t.checked) S.printExcl.delete(t.dataset.incl); else S.printExcl.add(t.dataset.incl); render(); return; }
   if (t.id === "printAll"){ const p = pedidosActivos().find(x=>x.ped===S.printPed); if (p) p.cajas.forEach(c => t.checked ? S.printExcl.delete(c.codigo) : S.printExcl.add(c.codigo)); render(); return; }
   if (t.id === "printFmt"){ S.printFmt = t.value; try{localStorage.setItem("cu.fmt",S.printFmt);}catch(e){} render(); return; }
+  if (t.id === "pzFile"){ const f = t.files && t.files[0]; if (f) subirPiezas(f); t.value = ""; return; }
   if (t.id === "impFile"){ const f = t.files && t.files[0]; if (f) leerArchivo(f); t.value = ""; return; }
   if (t.dataset && t.dataset.pc){ const [cod, idx] = t.dataset.pc.split("|"); const max = Number(t.max) || 0; const v = Math.max(0, Math.min(max, parseInt(t.value,10) || 0));
     guardarCarrito({ items: S.carrito.items.map(i => i.codigo !== cod || !i.parcial ? i : { ...i, parcial: { ...i.parcial, [idx]: v } }) }); return; }
@@ -2414,7 +2534,7 @@ async function start(){
   [S.pago.desde, S.pago.hasta] = rangoRapido("semana");
   S.prod.lunes = lunesDe(today());
   [S.seg.desde, S.seg.hasta] = rangoEst("mes");
-  if (!tabsLinea().some(p=>p.k===S.tab) && S.tab!=="produccion" && S.tab!=="seguimiento" && S.tab!=="alta" && S.tab!=="imprimir" && S.tab!=="estadisticas" && S.tab!=="insumos" && S.tab!=="pagos" && !(S.tab==="stock" && S.linea==="sol")) S.tab = "produccion";
+  if (!tabsLinea().some(p=>p.k===S.tab) && S.tab!=="produccion" && S.tab!=="seguimiento" && S.tab!=="alta" && S.tab!=="imprimir" && S.tab!=="estadisticas" && S.tab!=="insumos" && S.tab!=="piezas" && S.tab!=="pagos" && !(S.tab==="stock" && S.linea==="sol")) S.tab = "produccion";
   render();
   if (!window.claude || !window.claude.use){ S.error = "Abrí esta página en Claude para conectarte"; render(); return; }
   const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
@@ -2426,6 +2546,8 @@ async function start(){
   db.collection("stock").onSnapshot(sn => { S.stock = new Map(sn.docs.map(d => [d.id, { id: d.id, ...d.data() }])); render(true); }, () => {});
   db.doc("config/precios").onSnapshot(sn => { if (sn.exists){ const d = sn.data(); S.precios = { receta: Number(d.receta) || 0, sol: Number(d.sol) || 0 }; render(true); } }, () => {});
   db.collection("insumos").onSnapshot(sn => { S.insumos = new Map(sn.docs.map(d => [d.id, { id: d.id, ...d.data() }])); render(true); }, () => {});
+  db.collection("piezas").onSnapshot(sn => { S.pz = new Map(sn.docs.map(d => [d.id, { id: d.id, ...d.data() }])); render(true); }, () => {});
+  for (const tp of ["frentes","patillas"]) db.doc("config/piezas_" + tp).onSnapshot(sn => { S.pzMeta[tp] = sn.exists ? sn.data() : null; render(true); }, () => {});
   db.collection("insumoMov").onSnapshot(sn => { S.insMovs = sn.docs.map(d => ({ id: d.id, ...d.data() })); render(true); }, () => {});
   db.collection("stockMov").onSnapshot(sn => { S.movs = sn.docs.map(d => ({ id: d.id, ...d.data() })); render(true); }, () => {});
   db.collection("planillas").orderBy("creada","desc").limit(8).onSnapshot(sn => { S.planillas = sn.docs.map(d => ({ id: d.id, ...d.data() })); render(true); }, () => {});
