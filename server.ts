@@ -17,7 +17,7 @@ const DIR = import.meta.dir;
    Todos leen todo; lo que se controla es qué ve cada uno y qué puede cambiar. */
 type Rol = {
   nombre: string; pestanas: "*" | string[]; escribir: "*" | string[]; procesos: "*" | string[]; camposCaja: "*" | string[];
-  editarCajas?: boolean; cancelarCajas?: boolean; ajusteInsumos?: boolean; nuevosInsumos?: boolean; usuarios?: boolean;
+  editarCajas?: boolean; cancelarCajas?: boolean; ajusteInsumos?: boolean; nuevosInsumos?: boolean; subirStock?: boolean; usuarios?: boolean;
 };
 // Base común: Producción semanal + procesos normales de las dos líneas + Seguimiento
 const BASE_PESTANAS = ["produccion", "frentes", "patillas", "laser", "torno", "lentillas", "seguimiento"];
@@ -25,8 +25,8 @@ const BASE_PROCESOS = ["frentes", "patillas", "laser", "tornoEnv", "tornoEnt", "
 const BASE_COLECCIONES = ["cajas", "registros", "prodHecho", "prodAtraso"];
 const CAMPOS_DESPACHO = ["activa", "fDesp", "parciales", "colOriginal", "cantOriginal", "colores", "cantidad", "fDespParcial"];
 const ROLES: Record<string, Rol> = {
-  admin: { nombre: "Administrador", pestanas: "*", escribir: "*", procesos: "*", camposCaja: "*", editarCajas: true, cancelarCajas: true, ajusteInsumos: true, nuevosInsumos: true, usuarios: true },
-  operadores: { nombre: "Operadores", pestanas: BASE_PESTANAS, escribir: BASE_COLECCIONES, procesos: BASE_PROCESOS, camposCaja: [] },
+  admin: { nombre: "Administrador", pestanas: "*", escribir: "*", procesos: "*", camposCaja: "*", editarCajas: true, cancelarCajas: true, ajusteInsumos: true, nuevosInsumos: true, subirStock: true, usuarios: true },
+  operadores: { nombre: "Operadores", pestanas: [...BASE_PESTANAS, "piezas"], escribir: BASE_COLECCIONES, procesos: BASE_PROCESOS, camposCaja: [] },
   ensambladores: { nombre: "Ensambladores", pestanas: [...BASE_PESTANAS, "ensamblado"], escribir: BASE_COLECCIONES, procesos: [...BASE_PROCESOS, "ensEnv", "ensRec"], camposCaja: [] },
   despachos: { nombre: "Despachos", pestanas: [...BASE_PESTANAS, "despacho", "insumos"], escribir: [...BASE_COLECCIONES, "despacho", "planillas", "insumoMov"], procesos: [...BASE_PROCESOS, "despacho"], camposCaja: CAMPOS_DESPACHO },
   pagos: { nombre: "Pagos", pestanas: [...BASE_PESTANAS, "ensamblado", "pagos"], escribir: [...BASE_COLECCIONES, "config"], procesos: [...BASE_PROCESOS, "ensEnv", "ensRec"], camposCaja: [] },
@@ -64,7 +64,7 @@ function controlarEscritura(u: Usuario, acc: string, c: string, prev: any, nuevo
 }
 const permisosApp = (u: Usuario) => {
   const r = rolDe(u)!;
-  return { rol: u.rol, pestanas: r.pestanas, procesos: r.procesos, editarCajas: !!r.editarCajas, cancelarCajas: !!r.cancelarCajas, ajusteInsumos: !!r.ajusteInsumos, nuevosInsumos: !!r.nuevosInsumos };
+  return { rol: u.rol, pestanas: r.pestanas, procesos: r.procesos, editarCajas: !!r.editarCajas, cancelarCajas: !!r.cancelarCajas, ajusteInsumos: !!r.ajusteInsumos, nuevosInsumos: !!r.nuevosInsumos, subirStock: !!r.subirStock };
 };
 
 /* ---------------- Almacenamiento ---------------- */

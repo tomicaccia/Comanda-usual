@@ -1968,7 +1968,7 @@ async function subirPiezas(file){
 function renderPiezas(){
   const V = S.pzv, tipo = V.tipo, P = PZ[tipo], meta = S.pzMeta[tipo];
   const head = `<div class="head"><div><h2>Stock de frentes y patillas</h2><p>Por ahora es la foto del Excel de stock. Más adelante se va a descontar solo con cada proceso.</p></div></div>`;
-  const zona = S.canWrite ? `<label class="dropzone chica" for="pzFile" style="margin-bottom:14px">
+  const zona = S.canWrite && permite("subirStock") ? `<label class="dropzone chica" for="pzFile" style="margin-bottom:14px">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
       <span><b>${V.busy ? esc(V.busy) : "Subir Excel de stock"}</b><small>Stock_Frentes o Stock_Patillas (.xlsx). Reemplaza el stock de ese tipo con lo que diga el archivo.</small></span>
       <input type="file" id="pzFile" accept=".xlsx,.xls" hidden ${V.busy ? "disabled" : ""}></label>` : "";
