@@ -1666,14 +1666,15 @@ function siguienteCodigo(code){ const m = /^(.*-)(\d{1,2})$/.exec(code); return 
 function renderManual(){
   const M = S.man; const info = manInfo(M.codigo); const code = norm(M.codigo);
   const dup = info && (S.cajas.has(code) || M.lista.some(x => x.codigo === code));
-  const sol = info ? info.sol : false; const segN = sol ? "Lente de sol" : "Patilla";
-  const ops = sol ? coloresLente() : [];
+  const sol = info ? info.sol : (M.sol ?? S.linea === "sol"); const segN = sol ? "Tipo de lente" : "Patilla";
+  const ops = sol ? lentesManual() : [];
   const filasOk = M.rows.filter(r => String(r.color).trim() && Number(r.cant) > 0);
   const total = filasOk.reduce((a,r) => a + Number(r.cant), 0);
   return `<h3 class="sub">Carga manual</h3>
   <div class="panel man">
     <div class="man-top">
-      <div class="man-cod"><label for="manCod">Código de caja</label><input id="manCod" type="text" spellcheck="false" autocomplete="off" placeholder="01-20261110-045-01" value="${esc(M.codigo)}" class="${M.codigo && !info ? "bad" : ""}"></div>
+      <div class="man-cod"><label>Línea</label><span class="views"><button data-mansol="0" class="${!sol?"on":""}" aria-pressed="${!sol}">Receta</button><button data-mansol="1" class="${sol?"on":""}" aria-pressed="${sol}">Sol</button></span></div>
+      <div class="man-cod"><label for="manCod">Código de caja</label><input id="manCod" type="text" spellcheck="false" autocomplete="off" placeholder="${sol?"S1":"01"}-20261110-045-01" value="${esc(M.codigo)}" class="${M.codigo && !info ? "bad" : ""}"></div>
       <div class="man-info">${!M.codigo ? `<span class="hint">Formato CC-AAAAMMDD-MMM-NN. Si empieza con S es de sol.</span>` : !info ? `<span class="warn">Formato inválido. Ejemplo: 01-20261110-045-01</span>` : dup ? `<span class="warn">${esc(code)} ya existe</span>` :
         `<span class="chip ${sol?"sol":""}">${sol?"Sol":"Receta"}</span><span>Cliente <b>${esc(info.cliente)}${CLIENTES[info.cliente]?" · "+esc(CLIENTES[info.cliente]):""}</b></span><span>Modelo <b>${esc(info.modelo)}</b></span><span>Caja <b>${esc(info.nro||"—")}</b></span>`}</div>
     </div>
@@ -1681,7 +1682,7 @@ function renderManual(){
       <div class="mg-h">${sol?"Color armazón":"Color frente"}</div><div class="mg-h">${segN}</div><div class="mg-h">Cantidad</div><div></div>
       ${M.rows.map((r,i) => `
         <input type="text" id="man-${i}-c" data-mi="${i}" data-mf="color" value="${esc(r.color)}" placeholder="Negro" aria-label="Color fila ${i+1}">
-        ${sol ? `<select id="man-${i}-s" data-mi="${i}" data-mf="seg" aria-label="Lente fila ${i+1}"><option value="">Elegí el lente…</option>${ops.map(o=>`<option ${normCol(o)===normCol(r.seg)?"selected":""}>${esc(o)}</option>`).join("")}</select>`
+        ${sol ? `<select id="man-${i}-s" data-mi="${i}" data-mf="seg" aria-label="Lente fila ${i+1}"><option value="">${ops.length?"Elegí el tipo de lente…":"No hay lentes en el stock"}</option>${ops.map(o=>`<option ${normCol(o)===normCol(r.seg)?"selected":""}>${esc(o)}</option>`).join("")}</select>`
               : `<input type="text" id="man-${i}-s" data-mi="${i}" data-mf="seg" value="${esc(r.seg)}" placeholder="Igual al frente" aria-label="Patilla fila ${i+1}">`}
         <input type="number" min="1" id="man-${i}-n" data-mi="${i}" data-mf="cant" value="${esc(r.cant)}" placeholder="0" aria-label="Cantidad fila ${i+1}">
         <button class="ib-x" data-mandel="${i}" aria-label="Quitar fila ${i+1}" ${M.rows.length===1?"disabled":""}>×</button>`).join("")}
@@ -1698,6 +1699,12 @@ function renderManual(){
     ${M.lista.map((x,i) => `<div class="resrow"><span class="code">${esc(x.codigo)}</span><span class="cr-meta">${x.colores.map(l => `${esc(l.color)}${l.cristal ? " · "+esc(l.cristal) : l.patilla && l.patilla !== l.color ? " / "+esc(l.patilla) : ""} <b>${l.cant}</b>`).join(", ")} · total <b>${x.cantidad}</b></span><button class="ib-x" data-manquitar="${i}" aria-label="Quitar ${esc(x.codigo)}">×</button></div>`).join("")}
   </div>` : ""}`;
 }
+function lentesManual(){ const m = new Map(); for (const o of coloresLente()) m.set(normCol(o), o);
+  for (const c of S.cajas.values()) for (const x of (c.colores||[])) if (x.cristal && !m.has(normCol(x.cristal))) m.set(normCol(x.cristal), x.cristal);
+  return [...m.values()].sort((a,b) => String(a).localeCompare(String(b), "es")); }
+function manLinea(sol){ const M = S.man; M.sol = sol; const c = String(M.codigo || "").trim();
+  if (c && /^[0-9S]/i.test(c) && /^S/i.test(c) !== sol) M.codigo = (sol ? "S" : "0") + c.slice(1);
+  M.rows = M.rows.map(r => ({ ...r, seg: "" })); render(); }
 function manAgregar(){
   const M = S.man; const info = manInfo(M.codigo); if (!info) return;
   const code = norm(M.codigo); const y = info.m[2];
@@ -2020,6 +2027,7 @@ const lunesDe = iso => { const [y,m,d] = String(iso).split("-").map(Number); con
 const sumarDias = (iso, n) => { const [y,m,d] = String(iso).split("-").map(Number); const f = new Date(y, m-1, d + n); return isoDe(f); };
 const ddmm = iso => { const [, m, d] = String(iso).split("-"); return `${d}/${m}`; };
 const prodId = () => Math.random().toString(36).slice(2, 10);
+const editaProd = () => S.esAdmin || (!!PERM && S.canWrite);
 function prodSemana(){ const P = S.prod; return (P.doc && P.doc.items) || []; }
 function asegurarProd(){
   const P = S.prod; if (!S.db || P.key === P.lunes) return;
@@ -2036,15 +2044,15 @@ function nombreDe(uid){ if (!uid) return ""; if (S.names[uid] == null && S.user 
 function prodChip(it, diaIso){
   const P = S.prod; const h = P.hechos.get(it.id); const hoy = today();
   const est = h ? "ok" : diaIso < hoy ? "late" : diaIso === hoy ? "hoy" : "";
-  const puedeDes = h && S.canWrite && (S.esAdmin || h.por === S.uid);
+  const puedeDes = h && S.canWrite && (editaProd() || h.por === S.uid);
   const quien = h ? nombreDe(h.por) : "";
   const tit = h ? `Cumplido${quien ? " por " + quien : ""} el ${fechaAR(h.f)}${h.hora ? " a las " + h.hora : ""}` : est === "late" ? "Atrasado: no se marcó como cumplido" : "Pendiente";
-  if (P.edit === it.id && S.esAdmin) return prodForm(it.fila, it.dia, it);
+  if (P.edit === it.id && editaProd()) return prodForm(it.fila, it.dia, it);
   return `<div class="pchip ${est}" title="${esc(tit)}">
     <label class="pc-chk"><input type="checkbox" data-prodok="${esc(it.id)}" ${h ? "checked" : ""} ${!S.canWrite || (h && !puedeDes) ? "disabled" : ""} aria-label="Marcar ${esc(it.modelo)} ${esc(it.cant)} como cumplido"><span class="pc-m">${esc(it.modelo)}</span><span class="pc-c">${nfmt(Number(it.cant)||0)}</span></label>
     ${it.nota ? `<small class="pc-n">${esc(it.nota)}</small>` : ""}
     ${h ? `<small class="pc-w">✓ ${quien ? esc(quien) + " · " : ""}${esc(ddmm(h.f))}${h.hora ? " " + esc(h.hora) : ""}</small>` : ""}
-    ${S.esAdmin ? `<span class="pc-ad"><button class="link" data-prodedit="${esc(it.id)}" aria-label="Editar">Editar</button><button class="ib-x" data-proddel="${esc(it.id)}" aria-label="Borrar ${esc(it.modelo)}" title="Borrar">×</button></span>` : ""}
+    ${editaProd() ? `<span class="pc-ad"><button class="link" data-prodedit="${esc(it.id)}" aria-label="Editar">Editar</button><button class="ib-x" data-proddel="${esc(it.id)}" aria-label="Borrar ${esc(it.modelo)}" title="Borrar">×</button></span>` : ""}
   </div>`;
 }
 function prodForm(fila, dia, it){
@@ -2069,18 +2077,18 @@ function renderProduccion(){
   const grupos = []; for (const f of PROD_FILAS){ const g = grupos[grupos.length-1]; if (g && g.g === f.g) g.filas.push(f); else grupos.push({ g: f.g, filas: [f] }); }
   const celda = (f, d) => { const L = enCelda(f.id, d.i); const adding = P.add === `${f.id}-${d.i}`;
     return `<td class="pc ${d.iso === hoy ? "hoy" : ""}">${L.map(it => prodChip(it, d.iso)).join("")}
-      ${adding ? prodForm(f.id, d.i) : S.esAdmin ? `<button class="padd" data-prodadd="${esc(f.id)}-${d.i}" aria-label="Agregar objetivo a ${esc(f.g)} ${esc(f.n)} el ${esc(d.n)}">+</button>` : ""}
+      ${adding ? prodForm(f.id, d.i) : editaProd() ? `<button class="padd" data-prodadd="${esc(f.id)}-${d.i}" aria-label="Agregar objetivo a ${esc(f.g)} ${esc(f.n)} el ${esc(d.n)}">+</button>` : ""}
       ${L.length > 1 ? `<div class="psum">${nfmt(totOk(L))} / ${nfmt(tot(L))}</div>` : ""}</td>`; };
   const filasHTML = grupos.map(g => g.filas.map((f, k) => `<tr class="${k === 0 ? "pg-ini" : ""}">
       ${k === 0 ? `<th class="pg" rowspan="${g.filas.length}" ${f.n ? "" : `colspan="2"`}>${esc(g.g)}</th>` : ""}${f.n ? `<th class="pf">${esc(f.n)}</th>` : ""}
       ${dias.map(d => celda(f, d)).join("")}
       <td class="ptot">${(() => { const L = items.filter(it => it.fila === f.id); return L.length ? `<b>${nfmt(totOk(L))}</b><small>de ${nfmt(tot(L))}</small>` : ""; })()}</td></tr>`).join("")).join("");
   const atr = dias.map(d => { const L = P.atrasos.filter(a => a.dia === d.i); const abierto = P.atr === d.i;
-    return `<td class="pc patr">${L.map(a => `<div class="patr-i"><b>${esc(a.caja || "—")}</b><span>${esc(a.motivo || "")}</span>${(S.esAdmin || a.por === S.uid) && S.canWrite ? `<button class="ib-x" data-atrdel="${esc(a.id)}" aria-label="Borrar" title="Borrar">×</button>` : ""}</div>`).join("")}
+    return `<td class="pc patr">${L.map(a => `<div class="patr-i"><b>${esc(a.caja || "—")}</b><span>${esc(a.motivo || "")}</span>${(editaProd() || a.por === S.uid) && S.canWrite ? `<button class="ib-x" data-atrdel="${esc(a.id)}" aria-label="Borrar" title="Borrar">×</button>` : ""}</div>`).join("")}
       ${abierto ? `<div class="pform"><input type="text" id="atr-c" placeholder="N° de caja" aria-label="Número de caja"><input type="text" id="atr-m" class="pf-nota" placeholder="Por qué no se cumple con la fecha" aria-label="Motivo"><span class="pf-b"><button class="btn primary" data-atrsave="${d.i}">Agregar</button><button class="btn" data-prodcancel="1">Cancelar</button></span></div>`
         : S.canWrite ? `<button class="padd" data-atradd="${d.i}" aria-label="Agregar atraso el ${esc(d.n)}">+</button>` : ""}</td>`; }).join("");
   const vacia = !P.loading && !items.length;
-  return `<div class="head"><div><h2>Producción semanal</h2><p>${S.esAdmin ? "Cargá los objetivos de cada sector por día (modelo y cantidad). Cada uno marca el suyo cuando lo cumple." : "Marcá cada objetivo cuando lo cumplas. Los objetivos los carga el administrador."}</p></div>
+  return `<div class="head"><div><h2>Producción semanal</h2><p>${editaProd() ? "Cargá los objetivos de cada sector por día (modelo y cantidad). Cada uno marca el suyo cuando lo cumple." : "Marcá cada objetivo cuando lo cumplas. Los objetivos los carga el administrador."}</p></div>
     <div class="psem"><button class="btn" data-prodsem="-7" aria-label="Semana anterior">←</button><b>${esc(ddmm(P.lunes))} – ${esc(ddmm(sumarDias(P.lunes, 4)))}</b><button class="btn" data-prodsem="7" aria-label="Semana siguiente">→</button>${esEsta ? "" : `<button class="btn" data-prodsem="0">Esta semana</button>`}</div></div>
     ${P.loading ? `<div class="empty"><b>Cargando…</b></div>` : `
     <div class="kpis">
@@ -2088,14 +2096,14 @@ function renderProduccion(){
       <div class="kpi"><span>Cumplidos</span><b>${nOk}</b><small>${nfmt(totOk(items))} u.</small></div>
       <div class="kpi"><span>Atrasados</span><b class="${nLate ? "lateb" : ""}">${nLate}</b><small>de días que ya pasaron</small></div>
     </div>
-    ${vacia && S.esAdmin ? `<div class="hint">Esta semana todavía no tiene objetivos. Tocá + en una celda para cargar uno, o <button class="link" style="color:var(--accent)" data-prodcopiar="1">copiá la semana anterior</button>.</div>` : vacia ? `<div class="hint">El administrador todavía no cargó los objetivos de esta semana.</div>` : ""}
+    ${vacia && editaProd() ? `<div class="hint">Esta semana todavía no tiene objetivos. Tocá + en una celda para cargar uno, o <button class="link" style="color:var(--accent)" data-prodcopiar="1">copiá la semana anterior</button>.</div>` : vacia ? `<div class="hint">El administrador todavía no cargó los objetivos de esta semana.</div>` : ""}
     <div class="tablewrap prodwrap"><table class="prod">
       <colgroup><col style="width:110px"><col style="width:100px">${dias.map(() => `<col>`).join("")}<col style="width:96px"></colgroup>
       <thead><tr><th colspan="2">Sector</th>${dias.map(d => `<th class="${d.iso === hoy ? "hoy" : ""}">${esc(d.n)} <span>${esc(ddmm(d.iso))}</span></th>`).join("")}<th class="r">Semana</th></tr></thead>
       <tbody>${filasHTML}
         <tr class="pg-ini"><th class="pg" colspan="2">Atrasos<small>n° de caja y por qué no se cumple con la fecha</small></th>${atr}<td></td></tr>
       </tbody></table></div>
-    <p class="hint">Verde: cumplido · rojo: el día ya pasó y no se marcó · el día de hoy está resaltado. ${S.esAdmin ? "Solo el administrador agrega, edita o borra objetivos." : ""}</p>`}`;
+    <p class="hint">Verde: cumplido · rojo: el día ya pasó y no se marcó · el día de hoy está resaltado. ${editaProd() ? "" : ""}</p>`}`;
 }
 async function guardarProdItems(items){
   const P = S.prod; const lun = P.lunes;
@@ -2109,7 +2117,7 @@ async function prodClick(t){
   if (t.dataset.prodedit){ P.edit = t.dataset.prodedit; P.add = null; P.atr = null; render(); const el = document.getElementById(`pf-m-${t.dataset.prodedit}`); if (el) el.focus(); return true; }
   if (t.dataset.prodcancel){ P.add = P.edit = P.atr = null; render(); return true; }
   if (t.dataset.prodsave){
-    if (!S.esAdmin) return true;
+    if (!editaProd()) return true;
     const k = t.dataset.prodsave; const m = document.getElementById("pf-m-" + k), c = document.getElementById("pf-c-" + k), n = document.getElementById("pf-n-" + k);
     const modelo = (m && m.value.trim()) || ""; const cant = Number(c && c.value);
     if (!modelo){ toast("Escribí el modelo.", null, true); if (m) m.focus(); return true; }
@@ -2121,14 +2129,14 @@ async function prodClick(t){
     P.add = P.edit = null; await guardarProdItems(items); return true;
   }
   if (t.dataset.proddel){
-    if (!S.esAdmin) return true;
+    if (!editaProd()) return true;
     const it = prodSemana().find(x => x.id === t.dataset.proddel); if (!it) return true;
     await guardarProdItems(prodSemana().filter(x => x.id !== it.id));
     const h = P.hechos.get(it.id); if (h) S.db.collection("prodHecho").doc(h.id).delete().catch(() => {});
     toast(`Se borró ${esc(it.modelo)} – ${nfmt(Number(it.cant)||0)}`); return true;
   }
   if (t.dataset.prodcopiar){
-    if (!S.esAdmin) return true;
+    if (!editaProd()) return true;
     try { const sn = await S.db.doc("produccion/" + sumarDias(P.lunes, -7)).get(); const prev = sn.exists ? (sn.data().items || []) : [];
       if (!prev.length){ toast("La semana anterior no tiene objetivos.", null, true); return true; }
       await guardarProdItems(prev.map(x => ({ ...x, id: prodId() }))); toast(`Se copiaron ${prev.length} objetivos. Editalos si cambia algo.`); } catch(e){ failed(e); }
@@ -2441,6 +2449,7 @@ document.addEventListener("click", async ev => {
   if (t.id === "estLimpiar"){ Object.assign(S.est, { linea: "todas", dist: "", modelo: "", color: "", lente: "", base: "" }); render(); return; }
   if (t.dataset.estf){ const f = t.dataset.estf; S.est[f] = S.est[f] === t.dataset.estv ? "" : t.dataset.estv; render(true); return; }
   if (t.dataset.estclear){ S.est[t.dataset.estclear] = ""; render(); return; }
+  if (t.dataset && t.dataset.mansol != null){ manLinea(t.dataset.mansol === "1"); return; }
   if (t.id === "manAddRow"){ S.man.rows.push(manVacio()); render(); const f = document.getElementById(`man-${S.man.rows.length-1}-c`); if (f) f.focus(); return; }
   if (t.dataset.mandel){ S.man.rows.splice(+t.dataset.mandel, 1); if (!S.man.rows.length) S.man.rows = [manVacio()]; render(); return; }
   if (t.id === "manAdd") return manAgregar();

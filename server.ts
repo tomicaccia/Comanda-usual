@@ -22,7 +22,7 @@ type Rol = {
 // Base común: Producción semanal + procesos normales de las dos líneas + Seguimiento
 const BASE_PESTANAS = ["produccion", "frentes", "patillas", "laser", "torno", "lentillas", "seguimiento"];
 const BASE_PROCESOS = ["frentes", "patillas", "laser", "tornoEnv", "tornoEnt", "lentillas"];
-const BASE_COLECCIONES = ["cajas", "registros", "prodHecho", "prodAtraso"];
+const BASE_COLECCIONES = ["cajas", "registros", "produccion", "prodHecho", "prodAtraso"];
 const CAMPOS_DESPACHO = ["activa", "fDesp", "parciales", "colOriginal", "cantOriginal", "colores", "cantidad", "fDespParcial"];
 const ROLES: Record<string, Rol> = {
   admin: { nombre: "Administrador", pestanas: "*", escribir: "*", procesos: "*", camposCaja: "*", editarCajas: true, cancelarCajas: true, ajusteInsumos: true, nuevosInsumos: true, subirStock: true, usuarios: true },
@@ -38,8 +38,7 @@ const incluye = (l: "*" | string[], x: string) => l === "*" || l.includes(x);
 const puede = (u: Usuario, accion: "leer" | "escribir", coll: string) => {
   const r = rolDe(u); if (!r) return false;
   if (accion === "leer") return true;
-  // Producción semanal: los objetivos los carga solo el admin; marcar cumplidos (prodHecho) y atrasos (prodAtraso) siguen las reglas del rol
-  if (raiz(coll) === "produccion" && !r.usuarios) return false;
+  // Producción semanal: todas las cuentas cargan objetivos, marcan cumplidos y atrasos (van en BASE_COLECCIONES)
   return incluye(r.escribir, raiz(coll));
 };
 const igual = (a: any, b: any) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
