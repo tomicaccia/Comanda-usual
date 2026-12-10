@@ -132,6 +132,12 @@ tbody tr:hover td{background:var(--surface-2)}
 .toast.err{border-color:var(--late);color:var(--late)}
 .drawer-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:30;display:flex;justify-content:flex-end}
 .drawer{background:var(--surface);border-left:1px solid var(--line);width:min(440px,100%);height:100%;overflow-y:auto;padding:20px max(20px,env(safe-area-inset-right,0px)) 40px 20px;display:flex;flex-direction:column;gap:14px;padding-top:calc(20px + env(safe-area-inset-top,0px))}
+.drawer>*{flex-shrink:0}
+.drawer .infobox{flex-basis:auto}
+.drawer{scrollbar-width:auto;scrollbar-color:var(--line-2) transparent}
+.drawer::-webkit-scrollbar{width:10px}.drawer::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:6px}
+.drw-baja{position:sticky;bottom:0;align-self:center;margin-top:-8px;display:flex;align-items:center;gap:6px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink);font:500 13px var(--f-body);padding:8px 14px;border-radius:999px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.drw-baja:hover{background:var(--surface-3)}
 .drawer h2{font:600 17px var(--f-mono);margin:0;word-break:break-all}
 .tl{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .tl div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13.5px}
@@ -2305,6 +2311,10 @@ function render(keepFocus){
 }
 
 /* ---------- drawer ---------- */
+function flechaDrawer(){ const d = document.querySelector(".drawer"), b = document.getElementById("drwBaja"); if (!d || !b) return; b.hidden = d.scrollTop + d.clientHeight >= d.scrollHeight - 30; }
+document.addEventListener("scroll", ev => { if (ev.target && ev.target.classList && ev.target.classList.contains("drawer")) flechaDrawer(); }, true);
+document.addEventListener("click", ev => { if (ev.target.closest && ev.target.closest("#drwBaja")){ const d = document.querySelector(".drawer"); if (d) d.scrollBy({ top: d.clientHeight * 0.8, behavior: "smooth" }); } });
+window.addEventListener("resize", () => flechaDrawer());
 function renderDrawer(){
   const host = $("#drawerHost");
   if (!S.drawer){ host.innerHTML = ""; return; }
@@ -2320,7 +2330,9 @@ function renderDrawer(){
     <div class="tl">${PROCESOS.flatMap(p=>GRUPOS[p.k]?[GRUPOS[p.k].L,GRUPOS[p.k].P]:[p]).filter(p=>aplica(p,c)).map(p=>{ const e = c.procesos && c.procesos[p.k]; const who = e && e.por ? (S.names[e.por]||"") : "";
       return `<div><span>${esc(p.label||p.n)}${e&&e.f?`<small>${e.r?esc(e.r):""}${e.r&&who?" · ":""}${who?"por "+esc(who):""}</small>`:""}</span>${e&&e.f?`<span style="display:flex;gap:8px;align-items:center"><span class="when">${esc(fmt(e.f))}</span>${S.canWrite&&puedeProc(p.k)?`<button class="btn x" data-undo="${esc(c.codigo)}" data-k="${p.k}">Deshacer</button>`:""}</span>`:`<span class="pend">Pendiente</span>`}</div>`; }).join("")}</div>
     ${S.canWrite&&permite("cancelarCajas")?(c.activa?(S.confirmCancel?`<div class="confirm">¿Cancelar la caja ${esc(c.codigo)}? Sale de todas las listas.<div class="row"><button class="btn danger" id="cancelYes">Sí, cancelar</button><button class="btn" id="cancelNo">No</button></div></div>`:`<button class="btn danger" id="cancelAsk" style="align-self:start">Cancelar caja</button>`):`<button class="btn" id="reactivar" style="align-self:start">Volver a activar</button>`):""}
+  <button type="button" class="drw-baja" id="drwBaja" hidden aria-label="Bajar para ver más"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>Ver procesos</button>
   </aside></div>`;
+  flechaDrawer();
   const ids = Object.values(c.procesos||{}).map(e=>e&&e.por).filter(id=>id && !(id in S.names));
   if (ids.length && S.user && S.user.profiles) S.user.profiles([...new Set(ids)]).then(ps=>{ for (const id of ids) S.names[id] = (ps[id] && ps[id].name) || ""; renderDrawer(); }).catch(()=>{});
 }
