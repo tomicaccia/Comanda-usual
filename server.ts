@@ -97,6 +97,14 @@ async function iniciarBase() {
       console.log(`Datos iniciales cargados: ${n} documentos`);
     }
   }
+  // Nombre visible de la cuenta admin: sigue a ADMIN_NOMBRE (se puede cambiar después de creada)
+  {
+    const adm = usuarios.get(Bun.env.ADMIN_ID || "u_kGXy4VJOykAdzDxZtPZF3g");
+    if (adm && Bun.env.ADMIN_NOMBRE && adm.nombre !== Bun.env.ADMIN_NOMBRE) {
+      await guardarUsuario({ ...adm, nombre: Bun.env.ADMIN_NOMBRE });
+      console.log(`Nombre de la cuenta admin: ${Bun.env.ADMIN_NOMBRE}`);
+    }
+  }
   // Cuenta admin inicial
   if (usuarios.size === 0) {
     const clave = Bun.env.ADMIN_PASSWORD;
