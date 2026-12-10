@@ -175,6 +175,8 @@ tbody tr:hover td{background:var(--surface-2)}
 .ib-tot.dif small{color:var(--warn)}
 .ib-empty{font-size:12.5px;color:var(--faint)}
 .ib-edit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 70px 30px;gap:6px}
+.ib-edit.x5{grid-template-columns:70px minmax(0,1fr) minmax(0,1fr) 64px 30px}
+.ib-mod{font-family:var(--f-mono);font-weight:600}
 .ib-edit select{font:500 13px var(--f-body);border:1px solid var(--line);border-radius:7px;padding:6px 7px;background:var(--surface);color:var(--ink);min-width:0;width:100%}
 .ib-edit input{font:500 13px var(--f-body);border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:var(--surface);color:var(--ink);min-width:0;width:100%}
 .ib-edit input[type=number]{font-family:var(--f-mono)}
@@ -420,6 +422,7 @@ table.prod td.ptot b{display:block;font-size:13.5px} table.prod td.ptot small{fo
 .chip{font:600 11px var(--f-body);text-transform:uppercase;letter-spacing:.06em;padding:4px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
 .chip.sol{background:var(--warn-soft);color:var(--warn)}
 .man-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr) 110px 34px;gap:6px 8px;align-items:center}
+.man-grid.ext{grid-template-columns:90px minmax(0,1.2fr) minmax(0,1.4fr) 100px 34px}
 .mg-h{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .man-grid input,.man-grid select{font:500 14px var(--f-body);border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);color:var(--ink);min-width:0;width:100%}
 .man-grid input[type=number]{font-family:var(--f-mono)}
@@ -443,6 +446,7 @@ table.prod td.ptot b{display:block;font-size:13.5px} table.prod td.ptot small{fo
 .ms-r{display:grid;grid-template-columns:39% 39% 22%;border-bottom:1px solid #111;min-height:0}
 .ms-r span{display:flex;align-items:center;justify-content:center;font-size:6.6cqh;white-space:nowrap;overflow:hidden;min-width:0;padding:0 2px}
 .ms-r span+span{border-left:1px solid #111}
+.ms-r.x4{grid-template-columns:20% 32% 32% 16%}
 .ms-h span{font-size:5.6cqh;font-weight:700}
 .tema{display:inline-flex;align-items:center;gap:6px;font:600 12.5px var(--f-body);color:var(--muted);background:var(--surface-2);border:1px solid var(--line-2);border-radius:8px;padding:6px 10px;cursor:pointer}
 .tema:hover{color:var(--ink)}
@@ -610,7 +614,11 @@ for (const g of Object.values(GRUPOS)){
 }
 const ETAPA_IDS = ["lista","proceso","terminadas"];
 const CLIENTES = {"01":"Mario","02":"Córdoba","03":"D.o.s","04":"Mar del Plata","S1":"Mario","S2":"Córdoba","S3":"D.o.s","S4":"Mar del Plata"};
-const RX = /^([A-Z0-9]{2})-(\d{8})-(\d{3})(?:-(\d{1,2}))?$/;
+const RX = /^([A-Z0-9]{2})-(\d{8})-(\d{3}|EXT)(?:-(\d{1,2}))?$/;
+const esExtra = c => !!(c && (c.extras || /-EXT(-|$)/i.test(String(c.codigo||""))));
+/* columnas de una caja para sticker / detalle: las de extras llevan el modelo por línea */
+const colsCaja = c => { const sol = /^S/i.test(c.codigo); const L = sol ? ["Color Armazón","Color Cristales"] : ["Color Frente","Color Patilla"]; return esExtra(c) ? ["Modelo", ...L, "Cant."] : [...L, "Cantidad"]; };
+const celdasLinea = (c, l) => { const seg = /^S/i.test(c.codigo) ? (l.cristal || l.patilla) : l.patilla; const v = [l.frente, seg, String(l.cant ?? "")]; return esExtra(c) ? [l.modelo || "", ...v] : v; };
 const PAGE = 60;
 /* Permisos por cuenta: en Railway el servidor define window.USUAL_PERMISOS; en Claude no existe y se ve todo */
 const PERM = window.USUAL_PERMISOS || null;
@@ -734,7 +742,7 @@ function infoHTML(c, soloVer){
   if (!soloVer && S.editInfo === c.codigo){
     return `<div class="infobox edit">
       <div class="ib-head">Colores y cantidades</div>
-      ${S.editRows.map((r,i)=>`<div class="ib-edit"><input type="text" id="ib-${i}-c" data-ci="${i}" data-cf="color" value="${esc(r.color)}" placeholder="Frente" aria-label="Color de frente">${/^S/i.test(c.codigo)?`${(() => { const ops = coloresLente(); const cur = r.cristal || ""; const tiene = !cur || ops.some(o => normCol(o) === normCol(cur));
+      ${S.editRows.map((r,i)=>`<div class="ib-edit ${esExtra(c)?"x5":""}">${esExtra(c)?`<input type="text" id="ib-${i}-m" data-ci="${i}" data-cf="modelo" value="${esc(r.modelo||"")}" placeholder="Modelo" aria-label="Modelo">`:""}<input type="text" id="ib-${i}-c" data-ci="${i}" data-cf="color" value="${esc(r.color)}" placeholder="Frente" aria-label="Color de frente">${/^S/i.test(c.codigo)?`${(() => { const ops = coloresLente(); const cur = r.cristal || ""; const tiene = !cur || ops.some(o => normCol(o) === normCol(cur));
       return `<select id="ib-${i}-p" data-ci="${i}" data-cf="cristal" aria-label="Cristal"><option value="">Cristal…</option>${!tiene ? `<option selected>${esc(cur)}</option>` : ""}${ops.map(o => `<option ${normCol(o)===normCol(cur)?"selected":""}>${esc(o)}</option>`).join("")}</select>`; })()}`:`<input type="text" id="ib-${i}-p" data-ci="${i}" data-cf="patilla" value="${esc(r.patilla||"")}" placeholder="Patilla" aria-label="Color de patilla">`}<input type="number" min="0" id="ib-${i}-n" data-ci="${i}" data-cf="cant" value="${esc(r.cant)}" placeholder="Cant." aria-label="Cantidad"><button class="ib-x" data-delrow="${i}" aria-label="Quitar">×</button></div>`).join("")}
       <div class="ib-actions"><button class="btn" data-addrow="1">+ Color</button><span style="flex:1"></span><button class="btn" data-infocancel="1">Cancelar</button><button class="btn primary" data-infosave="${esc(c.codigo)}">Guardar</button></div>
     </div>`;
@@ -743,7 +751,7 @@ function infoHTML(c, soloVer){
   const dif = c.cantidad != null && cols.length && tot !== c.cantidad;
   return `<div class="infobox">
     <div class="ib-head">Colores y cantidades${S.canWrite&&permite("editarCajas")&&!soloVer?`<button class="link" data-infoedit="${esc(c.codigo)}">${cols.length?"Editar":"Cargar colores"}</button>`:""}</div>
-    ${cols.length?`<div class="ib-list">${cols.map(x=>{ const sw = swatch(x.color); return `<div class="ib-row"><span class="sw" style="${sw?`background:${sw}`:""}"></span><span class="ib-c">${esc(x.color)}${x.cristal?` <small class="pat">· ${esc(x.cristal)}</small>`:x.patilla&&String(x.patilla).toLowerCase()!==String(x.color).toLowerCase()?` <small class="pat">/ ${esc(x.patilla)}</small>`:""}</span><b>${esc(x.cant ?? "—")}</b></div>`; }).join("")}</div>
+    ${cols.length?`<div class="ib-list">${cols.map(x=>{ const sw = swatch(x.color); return `<div class="ib-row"><span class="sw" style="${sw?`background:${sw}`:""}"></span><span class="ib-c">${x.modelo?`<b class="ib-mod">${esc(x.modelo)}</b> `:""}${esc(x.color)}${x.cristal?` <small class="pat">· ${esc(x.cristal)}</small>`:x.patilla&&String(x.patilla).toLowerCase()!==String(x.color).toLowerCase()?` <small class="pat">/ ${esc(x.patilla)}</small>`:""}</span><b>${esc(x.cant ?? "—")}</b></div>`; }).join("")}</div>
     <div class="ib-tot ${dif?"dif":""}"><span>Total</span><b>${tot}</b>${dif?`<small>la caja dice ${c.cantidad}</small>`:""}</div>`:`<div class="ib-empty">Todavía no hay colores cargados para esta caja.</div>`}
   </div>`;
 }
@@ -1119,7 +1127,7 @@ const FORMATOS = {
   a4x8:  { n:"A4 · 8 por hoja (2×4)", pw:210, ph:297, cols:2, rows:4, m:8 },
   e100:  { n:"Etiqueta 100×60 mm (una por página)", pw:100, ph:60, cols:1, rows:1, m:0 },
 };
-function lineasCaja(c){ const l = (c.colores||[]).map(x => ({ frente: x.color || "", patilla: x.patilla || x.color || "", cristal: x.cristal || "", cant: x.cant })); return l.length ? l : [{ frente:"", patilla:"", cant: c.cantidad ?? "" }]; }
+function lineasCaja(c){ const l = (c.colores||[]).map(x => ({ modelo: x.modelo || "", frente: x.color || "", patilla: x.patilla || x.color || "", cristal: x.cristal || "", cant: x.cant })); return l.length ? l : [{ frente:"", patilla:"", cant: c.cantidad ?? "" }]; }
 function dibujarSticker(d, c, x, y, w, h){
   const pad = Math.max(2, w*0.03), iw = w - pad*2, ix = x + pad;
   const L = lineasCaja(c); const filas = Math.max(5, L.length);
@@ -1130,19 +1138,15 @@ function dibujarSticker(d, c, x, y, w, h){
   const tp = d.fit(c.codigo, iw, true, Math.min(19, tH*2.35));
   d.font(true, tp).text(c.codigo, x + w/2, cy + tH*0.74, "center");
   cy += tH; d.line(ix, cy, ix+iw, cy);
-  const cw = [iw*0.39, iw*0.39, iw*0.22]; const cx = [ix, ix+cw[0], ix+cw[0]+cw[1], ix+iw];
-  const hp = Math.min(10, hH*2); d.font(true, hp);
-  const sol = /^S/i.test(c.codigo);
-  (sol ? ["Color Armazón","Color Cristales","Cantidad"] : ["Color Frente","Color Patilla","Cantidad"]).forEach((t,i) => d.text(t, cx[i] + cw[i]/2, cy + hH*0.7, "center"));
+  const ext = esExtra(c); const cw = (ext ? [0.2, 0.32, 0.32, 0.16] : [0.39, 0.39, 0.22]).map(f => iw*f); const cx = [ix]; cw.forEach((v,i) => cx.push(cx[i] + v));
+  const hp = Math.min(10, hH*2);
+  colsCaja(c).forEach((t,i) => d.font(true, d.fit(t, cw[i]-1.5, true, hp)).text(t, cx[i] + cw[i]/2, cy + hH*0.7, "center"));
   const t0 = cy; cy += hH; d.line(ix, cy, ix+iw, cy);
   const rp = Math.min(12, rH*2.2);
   for (let i = 0; i < filas; i++){ const ln = L[i];
-    if (ln){ d.font(false, d.fit(ln.frente, cw[0]-2, false, rp)).text(ln.frente, cx[0]+cw[0]/2, cy + rH*0.72, "center");
-      const seg = sol ? (ln.cristal || ln.patilla) : ln.patilla;
-      d.font(false, d.fit(seg, cw[1]-2, false, rp)).text(seg, cx[1]+cw[1]/2, cy + rH*0.72, "center");
-      d.font(false, rp).text(String(ln.cant ?? ""), cx[2]+cw[2]/2, cy + rH*0.72, "center"); }
+    if (ln) celdasLinea(c, ln).forEach((v,j) => { v = String(v ?? ""); d.font(j === 0 && ext, d.fit(v, cw[j]-2, j === 0 && ext, rp)).text(v, cx[j]+cw[j]/2, cy + rH*0.72, "center"); });
     cy += rH; d.line(ix, cy, ix+iw, cy); }
-  d.line(cx[1], t0, cx[1], cy); d.line(cx[2], t0, cx[2], cy);
+  for (let j = 1; j < cw.length; j++) d.line(cx[j], t0, cx[j], cy);
 }
 function pdfStickers(cajas, fmtId){
   const F = FORMATOS[fmtId] || FORMATOS.a4x10; const d = PdfDoc(F.pw, F.ph);
@@ -1161,10 +1165,11 @@ function pdfStickers(cajas, fmtId){
 function rotulosDe(cajas){
   const m = new Map();
   for (const c of cajas){
-    const ped = c.pedidoNro || c.codigo.slice(0,11); const key = ped + "|" + c.modelo;
-    if (!m.has(key)) m.set(key, { pedido: ped, modelo: c.modelo, colores: new Map(), cajas: 0 });
-    const r = m.get(key); r.cajas++;
-    for (const l of lineasCaja(c)){ const col = l.patilla || l.frente || "Sin color"; r.colores.set(col, (r.colores.get(col) || 0) + (Number(l.cant) || 0)); }
+    const ped = c.pedidoNro || c.codigo.slice(0,11); const vistos = new Set();
+    for (const l of lineasCaja(c)){ const mod = String((esExtra(c) && l.modelo) || c.modelo || ""); const key = ped + "|" + mod;
+      if (!m.has(key)) m.set(key, { pedido: ped, modelo: mod, colores: new Map(), cajas: 0 });
+      const r = m.get(key); if (!vistos.has(key)){ r.cajas++; vistos.add(key); }
+      const col = l.patilla || l.frente || "Sin color"; r.colores.set(col, (r.colores.get(col) || 0) + (Number(l.cant) || 0)); }
   }
   return [...m.values()].sort((a,b) => a.pedido.localeCompare(b.pedido) || a.modelo.localeCompare(b.modelo))
     .map(r => ({ ...r, colores: [...r.colores.entries()].map(([color,cant]) => ({ color, cant })), total: [...r.colores.values()].reduce((a,b)=>a+b,0) }));
@@ -1215,8 +1220,8 @@ function barcodeSVG(txt){
 function stickerHTML(c){
   const L = lineasCaja(c); const filas = Math.max(5, L.length);
   return `<div class="paper sticker"><div class="sk-t">${esc(c.codigo)}</div>
-    <table><thead><tr>${/^S/i.test(c.codigo)?"<th>Color Armazón</th><th>Color Cristales</th>":"<th>Color Frente</th><th>Color Patilla</th>"}<th>Cantidad</th></tr></thead><tbody>
-    ${Array.from({length: filas}, (_,i) => { const l = L[i]; return `<tr><td>${l?esc(l.frente):""}</td><td>${l?esc(/^S/i.test(c.codigo)?(l.cristal||l.patilla):l.patilla):""}</td><td>${l?esc(l.cant ?? ""):""}</td></tr>`; }).join("")}
+    <table><thead><tr>${colsCaja(c).map(t => `<th>${esc(t)}</th>`).join("")}</tr></thead><tbody>
+    ${Array.from({length: filas}, (_,i) => { const l = L[i]; return `<tr>${(l ? celdasLinea(c, l) : colsCaja(c).map(() => "")).map(v => `<td>${esc(v)}</td>`).join("")}</tr>`; }).join("")}
     </tbody></table></div>`;
 }
 function rotuloHTML(r){
@@ -1230,8 +1235,8 @@ function rotuloHTML(r){
 function miniSticker(c){
   const L = lineasCaja(c); const filas = Math.max(5, L.length); const sol = /^S/i.test(c.codigo);
   return `<div class="ms" style="grid-template-rows:17% 11% repeat(${filas},1fr)"><div class="ms-t">${esc(c.codigo)}</div>
-    <div class="ms-r ms-h"><span>${sol?"Color Armazón":"Color Frente"}</span><span>${sol?"Color Cristales":"Color Patilla"}</span><span>Cantidad</span></div>
-    ${Array.from({length: filas}, (_,i) => { const l = L[i]; return `<div class="ms-r"><span>${l?esc(l.frente):""}</span><span>${l?esc(sol?(l.cristal||l.patilla):l.patilla):""}</span><span>${l?esc(l.cant ?? ""):""}</span></div>`; }).join("")}</div>`;
+    <div class="ms-r ms-h ${esExtra(c)?"x4":""}">${colsCaja(c).map(t => `<span>${esc(t)}</span>`).join("")}</div>
+    ${Array.from({length: filas}, (_,i) => { const l = L[i]; return `<div class="ms-r ${esExtra(c)?"x4":""}">${(l ? celdasLinea(c, l) : colsCaja(c).map(() => "")).map(v => `<span>${esc(v)}</span>`).join("")}</div>`; }).join("")}</div>`;
 }
 function hojasStickersHTML(cajas, fmtId){
   const F = FORMATOS[fmtId] || FORMATOS.a4x10; const por = F.cols * F.rows; const hojas = [];
@@ -1342,7 +1347,7 @@ function lineasPlanilla(){
   C.items.forEach((it, orden) => { const c = cajaDe(it); if (!c) return;
     lineasCaja(c).forEach((l,i) => { const key = it.codigo + "#" + i;
       const cantP = it.parcial ? (Number(it.parcial[i]) || 0) : (Number(l.cant) || 0); if (it.parcial && !cantP) return;
-      out.push({ key, orden, codigo: c.codigo, modelo: String(parseInt(c.modelo,10) || c.modelo), frente: l.frente, patilla: l.patilla, cant: cantP,
+      out.push({ key, orden, codigo: c.codigo, modelo: (m => String(parseInt(m,10) || m))((esExtra(c) && l.modelo) || c.modelo), frente: l.frente, patilla: l.patilla, cant: cantP,
         color: l.cristal || "", cat: (C.cats||{})[key] || l.tipo || (S.linea === "sol" ? autoCatSol(l.cristal) : autoCat(l.frente)), bulto: it.bulto ?? "" }); }); });
   return out.sort((a,b) => (Number(a.bulto)||0) - (Number(b.bulto)||0) || a.orden - b.orden);
 }
@@ -1683,20 +1688,23 @@ function renderManual(){
   const M = S.man; const info = manInfo(M.codigo); const code = norm(M.codigo);
   const dup = info && (S.cajas.has(code) || M.lista.some(x => x.codigo === code));
   const sol = info ? info.sol : (M.sol ?? S.linea === "sol"); const segN = sol ? "Tipo de lente" : "Patilla";
+  const ext = info ? info.modelo === "EXT" : !!M.ext;
   const ops = sol ? lentesManual() : [];
-  const filasOk = M.rows.filter(r => String(r.color).trim() && Number(r.cant) > 0);
+  const filasOk = M.rows.filter(r => String(r.color).trim() && Number(r.cant) > 0 && (!ext || String(r.modelo||"").trim()));
   const total = filasOk.reduce((a,r) => a + Number(r.cant), 0);
   return `<h3 class="sub">Carga manual</h3>
   <div class="panel man">
     <div class="man-top">
       <div class="man-cod"><label>Línea</label><span class="views"><button data-mansol="0" class="${!sol?"on":""}" aria-pressed="${!sol}">Receta</button><button data-mansol="1" class="${sol?"on":""}" aria-pressed="${sol}">Sol</button></span></div>
-      <div class="man-cod"><label for="manCod">Código de caja</label><input id="manCod" type="text" spellcheck="false" autocomplete="off" placeholder="${sol?"S1":"01"}-20261110-045-01" value="${esc(M.codigo)}" class="${M.codigo && !info ? "bad" : ""}"></div>
+      <div class="man-cod"><label>Tipo de caja</label><span class="views"><button data-manext="0" class="${!ext?"on":""}" aria-pressed="${!ext}">Un modelo</button><button data-manext="1" class="${ext?"on":""}" aria-pressed="${ext}">Extras</button></span></div>
+      <div class="man-cod"><label for="manCod">Código de caja</label><input id="manCod" type="text" spellcheck="false" autocomplete="off" placeholder="${sol?"S1":"01"}-20261110-${ext?"EXT":"045"}-01" value="${esc(M.codigo)}" class="${M.codigo && !info ? "bad" : ""}"></div>
       <div class="man-info">${!M.codigo ? `<span class="hint">Formato CC-AAAAMMDD-MMM-NN. Si empieza con S es de sol.</span>` : !info ? `<span class="warn">Formato inválido. Ejemplo: 01-20261110-045-01</span>` : dup ? `<span class="warn">${esc(code)} ya existe</span>` :
-        `<span class="chip ${sol?"sol":""}">${sol?"Sol":"Receta"}</span><span>Cliente <b>${esc(info.cliente)}${CLIENTES[info.cliente]?" · "+esc(CLIENTES[info.cliente]):""}</b></span><span>Modelo <b>${esc(info.modelo)}</b></span><span>Caja <b>${esc(info.nro||"—")}</b></span>`}</div>
+        `<span class="chip ${sol?"sol":""}">${sol?"Sol":"Receta"}</span><span>Cliente <b>${esc(info.cliente)}${CLIENTES[info.cliente]?" · "+esc(CLIENTES[info.cliente]):""}</b></span><span>${ext?`<b>Extras</b> · varios modelos`:`Modelo <b>${esc(info.modelo)}</b>`}</span><span>Caja <b>${esc(info.nro||"—")}</b></span>`}</div>
     </div>
-    <div class="man-grid">
-      <div class="mg-h">${sol?"Color armazón":"Color frente"}</div><div class="mg-h">${segN}</div><div class="mg-h">Cantidad</div><div></div>
+    <div class="man-grid ${ext?"ext":""}">
+      ${ext?`<div class="mg-h">Modelo</div>`:""}<div class="mg-h">${sol?"Color armazón":"Color frente"}</div><div class="mg-h">${segN}</div><div class="mg-h">Cantidad</div><div></div>
       ${M.rows.map((r,i) => `
+        ${ext?`<input type="text" id="man-${i}-m" data-mi="${i}" data-mf="modelo" value="${esc(r.modelo||"")}" placeholder="045" inputmode="numeric" aria-label="Modelo fila ${i+1}">`:""}
         <input type="text" id="man-${i}-c" data-mi="${i}" data-mf="color" value="${esc(r.color)}" placeholder="Negro" aria-label="Color fila ${i+1}">
         ${sol ? `<select id="man-${i}-s" data-mi="${i}" data-mf="seg" aria-label="Lente fila ${i+1}"><option value="">${ops.length?"Elegí el tipo de lente…":"No hay lentes en el stock"}</option>${ops.map(o=>`<option ${normCol(o)===normCol(r.seg)?"selected":""}>${esc(o)}</option>`).join("")}</select>`
               : `<input type="text" id="man-${i}-s" data-mi="${i}" data-mf="seg" value="${esc(r.seg)}" placeholder="Igual al frente" aria-label="Patilla fila ${i+1}">`}
@@ -1712,7 +1720,7 @@ function renderManual(){
   ${M.lista.length ? `<div class="panel man-lista">
     <div class="row" style="justify-content:space-between;align-items:center"><b>${M.lista.length} caja${M.lista.length===1?"":"s"} para cargar</b>
       <span class="row" style="gap:8px"><button class="btn" id="manClear">Vaciar</button><button class="btn primary" id="manGo" ${S.canWrite && !M.creando ? "" : "disabled"}>${M.creando ? `Cargando… ${esc(M.creando)}` : `Cargar ${M.lista.length} caja${M.lista.length===1?"":"s"}`}</button></span></div>
-    ${M.lista.map((x,i) => `<div class="resrow"><span class="code">${esc(x.codigo)}</span><span class="cr-meta">${x.colores.map(l => `${esc(l.color)}${l.cristal ? " · "+esc(l.cristal) : l.patilla && l.patilla !== l.color ? " / "+esc(l.patilla) : ""} <b>${l.cant}</b>`).join(", ")} · total <b>${x.cantidad}</b></span><button class="ib-x" data-manquitar="${i}" aria-label="Quitar ${esc(x.codigo)}">×</button></div>`).join("")}
+    ${M.lista.map((x,i) => `<div class="resrow"><span class="code">${esc(x.codigo)}</span><span class="cr-meta">${x.colores.map(l => `${l.modelo?`<b>${esc(l.modelo)}</b> `:""}${esc(l.color)}${l.cristal ? " · "+esc(l.cristal) : l.patilla && l.patilla !== l.color ? " / "+esc(l.patilla) : ""} <b>${l.cant}</b>`).join(", ")} · total <b>${x.cantidad}</b></span><button class="ib-x" data-manquitar="${i}" aria-label="Quitar ${esc(x.codigo)}">×</button></div>`).join("")}
   </div>` : ""}`;
 }
 function lentesManual(){ const m = new Map(); for (const o of coloresLente()) m.set(normCol(o), o);
@@ -1721,14 +1729,20 @@ function lentesManual(){ const m = new Map(); for (const o of coloresLente()) m.
 function manLinea(sol){ const M = S.man; M.sol = sol; const c = String(M.codigo || "").trim();
   if (c && /^[0-9S]/i.test(c) && /^S/i.test(c) !== sol) M.codigo = (sol ? "S" : "0") + c.slice(1);
   M.rows = M.rows.map(r => ({ ...r, seg: "" })); render(); }
+function manTipo(ext){ const M = S.man; M.ext = ext; const c = norm(M.codigo); const m = /^([A-Z0-9]{2}-\d{8}-)(\d{3}|EXT)(.*)$/.exec(c);
+  if (m){ if (ext && m[2] !== "EXT"){ M.modPrev = m[2]; M.codigo = m[1] + "EXT" + m[3]; } else if (!ext && m[2] === "EXT") M.codigo = m[1] + (M.modPrev || "") + m[3]; }
+  else if (ext && /^[A-Z0-9]{2}-\d{8}$/.test(c)) M.codigo = c + "-EXT-01";
+  render(); const f = document.getElementById(ext ? "man-0-m" : "manCod"); if (f) f.focus(); }
 function manAgregar(){
   const M = S.man; const info = manInfo(M.codigo); if (!info) return;
   const code = norm(M.codigo); const y = info.m[2];
-  const colores = M.rows.filter(r => String(r.color).trim() && Number(r.cant) > 0).map(r => { const color = String(r.color).trim(), seg = String(r.seg||"").trim(), cant = Number(r.cant);
-    return info.sol ? { color, patilla: color, ...(seg ? { cristal: seg } : {}), cant } : { color, patilla: seg || color, cant }; });
+  const ext = info.modelo === "EXT";
+  const colores = M.rows.filter(r => String(r.color).trim() && Number(r.cant) > 0 && (!ext || String(r.modelo||"").trim())).map(r => { const color = String(r.color).trim(), seg = String(r.seg||"").trim(), cant = Number(r.cant);
+    const mod = ext ? { modelo: String(r.modelo).trim().toUpperCase() } : {};
+    return info.sol ? { ...mod, color, patilla: color, ...(seg ? { cristal: seg } : {}), cant } : { ...mod, color, patilla: seg || color, cant }; });
   if (!colores.length) return;
   M.lista.push({ codigo: code, cliente: info.cliente, pedido: `${y.slice(0,4)}-${y.slice(4,6)}-${y.slice(6)}`, pedidoNro: code.slice(0,11), modelo: info.modelo, nro: info.nro,
-    cantidad: colores.reduce((a,l)=>a+l.cant,0), colores, procesos: {}, activa: true, origen: "manual" });
+    cantidad: colores.reduce((a,l)=>a+l.cant,0), colores, procesos: {}, activa: true, origen: "manual", ...(ext ? { extras: true } : {}) });
   M.codigo = siguienteCodigo(code); M.rows = [manVacio()];
   render(); const f = document.getElementById("man-0-c"); if (f) f.focus();
 }
@@ -1779,10 +1793,10 @@ function lineasEst(){
     for (const l of ls){
       const cristal = l.cristal || ""; let base = "";
       if (linea === "sol"){ base = cal ? ((cal.bases && cal.bases[cristal]) || (cal.r && !String(cal.r).includes("/") ? cal.r : "")) : ""; if (!base) base = cal ? "Sin dato" : "Sin calibrar"; }
-      out.push({ caja: c.codigo, linea, dist: distKey(c), modelo: String(c.modelo || "—"), color: l.color || "Sin color", cristal, base, cant: Number(l.cant) || 0, desp });
+      out.push({ caja: c.codigo, linea, dist: distKey(c), modelo: String(l.modelo || c.modelo || "—"), color: l.color || "Sin color", cristal, base, cant: Number(l.cant) || 0, desp });
     }
     if (!desp) for (const pa of (c.parciales || [])) for (const l of (pa.lineas || [])){ const cristal = l.cristal || "";
-      out.push({ caja: c.codigo, linea, dist: distKey(c), modelo: String(c.modelo || "—"), color: l.color || "Sin color", cristal, base: linea === "sol" ? ((cal && cal.bases && cal.bases[cristal]) || (cal ? "Sin dato" : "Sin calibrar")) : "", cant: Number(l.cant) || 0, desp: true }); }
+      out.push({ caja: c.codigo, linea, dist: distKey(c), modelo: String(l.modelo || c.modelo || "—"), color: l.color || "Sin color", cristal, base: linea === "sol" ? ((cal && cal.bases && cal.bases[cristal]) || (cal ? "Sin dato" : "Sin calibrar")) : "", cant: Number(l.cant) || 0, desp: true }); }
   }
   return out;
 }
@@ -2409,11 +2423,11 @@ document.addEventListener("click", async ev => {
   if (t.dataset && t.dataset.segr){ [S.seg.desde, S.seg.hasta] = rangoEst(t.dataset.segr); S.shown = PAGE; render(); return; }
   if (t.id === "segRefresh"){ cargarSegDesp(true); render(); return; }
   if (t.dataset.info){ const id = t.dataset.info; if (S.info.has(id)){ S.info.delete(id); if (S.editInfo===id) S.editInfo=null; } else { S.info.add(id); if (!(S.cajas.get(id)?.colores||[]).length && S.canWrite){ S.editInfo = id; S.editRows = [{color:"",cant:""}]; } } render(true); return; }
-  if (t.dataset.infoedit){ const c = S.cajas.get(t.dataset.infoedit); S.editInfo = t.dataset.infoedit; S.editRows = (c.colores||[]).map(x=>({color:x.color, patilla:x.patilla||"", cristal:x.cristal||"", cant:x.cant})); if (!S.editRows.length) S.editRows = [{color:"",cant:""}]; render(); const f = document.getElementById("ib-0-c"); if (f) f.focus(); return; }
+  if (t.dataset.infoedit){ const c = S.cajas.get(t.dataset.infoedit); S.editInfo = t.dataset.infoedit; S.editRows = (c.colores||[]).map(x=>({modelo:x.modelo||"", color:x.color, patilla:x.patilla||"", cristal:x.cristal||"", cant:x.cant})); if (!S.editRows.length) S.editRows = [{color:"",cant:""}]; render(); const f = document.getElementById("ib-0-c"); if (f) f.focus(); return; }
   if (t.dataset.addrow){ S.editRows.push({color:"",cant:""}); render(); const f = document.getElementById(`ib-${S.editRows.length-1}-c`); if (f) f.focus(); return; }
   if (t.dataset.delrow){ S.editRows.splice(+t.dataset.delrow,1); if (!S.editRows.length) S.editRows = [{color:"",cant:""}]; render(); return; }
   if (t.dataset.infocancel){ const id = S.editInfo; S.editInfo = null; if (id && !(S.cajas.get(id)?.colores||[]).length) S.info.delete(id); render(); return; }
-  if (t.dataset.infosave){ const id = t.dataset.infosave; const rows = S.editRows.map(r=>({color:String(r.color||"").trim(), patilla:String(r.patilla||"").trim(), ...(String(r.cristal||"").trim() ? { cristal:String(r.cristal).trim() } : {}), cant: r.cant===""||r.cant==null ? null : parseInt(r.cant,10)})).filter(r=>r.color);
+  if (t.dataset.infosave){ const id = t.dataset.infosave; const rows = S.editRows.map(r=>({...(String(r.modelo||"").trim() ? { modelo:String(r.modelo).trim() } : {}), color:String(r.color||"").trim(), patilla:String(r.patilla||"").trim(), ...(String(r.cristal||"").trim() ? { cristal:String(r.cristal).trim() } : {}), cant: r.cant===""||r.cant==null ? null : parseInt(r.cant,10)})).filter(r=>r.color);
     const c = S.cajas.get(id); const patch = { colores: rows }; const tot = rows.reduce((a,x)=>a+(x.cant||0),0);
     if (c && c.cantidad == null && tot) patch.cantidad = tot;
     t.disabled = true;
@@ -2465,6 +2479,7 @@ document.addEventListener("click", async ev => {
   if (t.id === "estLimpiar"){ Object.assign(S.est, { linea: "todas", dist: "", modelo: "", color: "", lente: "", base: "" }); render(); return; }
   if (t.dataset.estf){ const f = t.dataset.estf; S.est[f] = S.est[f] === t.dataset.estv ? "" : t.dataset.estv; render(true); return; }
   if (t.dataset.estclear){ S.est[t.dataset.estclear] = ""; render(); return; }
+  if (t.dataset && t.dataset.manext != null){ manTipo(t.dataset.manext === "1"); return; }
   if (t.dataset && t.dataset.mansol != null){ manLinea(t.dataset.mansol === "1"); return; }
   if (t.id === "manAddRow"){ S.man.rows.push(manVacio()); render(); const f = document.getElementById(`man-${S.man.rows.length-1}-c`); if (f) f.focus(); return; }
   if (t.dataset.mandel){ S.man.rows.splice(+t.dataset.mandel, 1); if (!S.man.rows.length) S.man.rows = [manVacio()]; render(); return; }
@@ -2496,7 +2511,7 @@ document.addEventListener("input", ev => {
   if (t.id === "q"){ S.q = t.value; S.shown = PAGE; clearTimeout(scanT); render(true); }
   if (t.dataset && t.dataset.ci != null){ const r = S.editRows[+t.dataset.ci]; if (r) r[t.dataset.cf] = t.value; return; }
   if (t.id === "manCod"){ S.man.codigo = t.value.toUpperCase(); render(true); return; }
-  if (t.dataset && t.dataset.mi != null){ const r = S.man.rows[+t.dataset.mi]; if (r){ r[t.dataset.mf] = t.value; if (t.dataset.mf === "cant") { const tot = S.man.rows.reduce((a,x)=>a+(Number(x.cant)||0),0); const el = document.querySelector(".man .hint b"); if (el) el.textContent = tot; } } if (t.tagName === "SELECT" || t.dataset.mf === "cant" || t.dataset.mf === "color") { const b = document.getElementById("manAdd"); const info = manInfo(S.man.codigo); const ok = S.man.rows.some(x => String(x.color).trim() && Number(x.cant) > 0); if (b) b.disabled = !(info && !S.cajas.has(norm(S.man.codigo)) && !S.man.lista.some(x=>x.codigo===norm(S.man.codigo)) && ok); } return; }
+  if (t.dataset && t.dataset.mi != null){ const r = S.man.rows[+t.dataset.mi]; if (r){ r[t.dataset.mf] = t.value; if (t.dataset.mf === "cant") { const tot = S.man.rows.reduce((a,x)=>a+(Number(x.cant)||0),0); const el = document.querySelector(".man .hint b"); if (el) el.textContent = tot; } } if (t.tagName === "SELECT" || t.dataset.mf === "cant" || t.dataset.mf === "color" || t.dataset.mf === "modelo") { const b = document.getElementById("manAdd"); const info = manInfo(S.man.codigo); const ok = S.man.rows.some(x => String(x.color).trim() && Number(x.cant) > 0 && (!(info && info.modelo === "EXT") || String(x.modelo||"").trim())); if (b) b.disabled = !(info && !S.cajas.has(norm(S.man.codigo)) && !S.man.lista.some(x=>x.codigo===norm(S.man.codigo)) && ok); } return; }
   if (t.id === "altaTxt"){ S.altaTxt = t.value; clearTimeout(scanT); scanT = setTimeout(()=>render(true), 250); }
   if (t.id === "altaCant"){ S.altaCant = t.value; render(true); }
   if (t.id === "impPed" && S.imp){ S.imp.pedido = t.value.trim(); render(true); }
