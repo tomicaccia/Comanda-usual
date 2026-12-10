@@ -125,6 +125,22 @@ async function iniciarBase() {
       }
     } catch (e) { console.error("No se pudo leer CUENTAS:", e); }
   }
+  // Limpieza única por lista de ids: variable LIMPIEZA = {"nombre": "...", "borrar": {"coleccion": ["id", ...]}}
+  // Se aplica una sola vez por nombre (queda anotada en config/limpiezas), así un reinicio no borra documentos nuevos con el mismo id.
+  if (Bun.env.LIMPIEZA) {
+    try {
+      const L = JSON.parse(Bun.env.LIMPIEZA);
+      const hechas = col("config").get("limpiezas") || {};
+      if (!L.nombre) console.error("LIMPIEZA sin nombre: no se aplica");
+      else if (hechas[L.nombre]) console.log(`Limpieza "${L.nombre}" ya aplicada el ${new Date(hechas[L.nombre].at).toISOString()}`);
+      else {
+        const detalle: Record<string, number> = {}; let n = 0;
+        for (const [c, ids] of Object.entries(L.borrar || {})) for (const id of ids as string[]) if (col(c).has(id)) { await borrar(c, id); detalle[c] = (detalle[c] || 0) + 1; n++; }
+        await guardar("config", "limpiezas", { ...hechas, [L.nombre]: { at: Date.now(), borrados: n, detalle } });
+        console.log(`Limpieza "${L.nombre}": ${n} documentos borrados ${JSON.stringify(detalle)}`);
+      }
+    } catch (e) { console.error("No se pudo aplicar LIMPIEZA:", e); }
+  }
 }
 function col(c: string) { let m = docs.get(c); if (!m) { m = new Map(); docs.set(c, m); } return m; }
 async function guardar(c: string, id: string, data: any) {
