@@ -2088,8 +2088,7 @@ function renderPiezas(){
 /* ---------- Producción semanal (objetivos por sector y día) ---------- */
 const PROD_FILAS = [
   { id: "sepFre", g: "Separado", n: "Frentes" }, { id: "sepPat", g: "Separado", n: "Patillas" },
-  { id: "torEnv", g: "Torno", n: "Enviado" }, { id: "torInt", g: "Torno", n: "Interno" }, { id: "torRec", g: "Torno", n: "Recibido" },
-  { id: "tampo", g: "Tampo", n: "" },
+  { id: "patSep", g: "Patillas", n: "Separado" }, { id: "tampo", g: "Patillas", n: "Tampo" }, { id: "patCut", g: "Patillas", n: "Cutter" }, { id: "patGrab", g: "Patillas", n: "Grabado" },
   { id: "lisLen", g: "Listo para salir", n: "Lentillas" }, { id: "lisPat", g: "Listo para salir", n: "Patillas" },
   { id: "ensEnv", g: "Ensambladores", n: "Enviado" },
   { id: "desp", g: "Despachos", n: "" },
@@ -2103,8 +2102,10 @@ const editaProd = () => S.esAdmin || (!!PERM && S.canWrite);
 const prodVista = () => { const P = S.prod; if (!P.vistaOk){ P.vistaOk = true; P.min = new Set(); P.comp = false; try { P.min = new Set(JSON.parse(localStorage.getItem("cu.prodMin") || "[]")); P.comp = localStorage.getItem("cu.prodComp") === "1"; } catch(e){} } return P; };
 const prodGuardarVista = () => { const P = S.prod; try { localStorage.setItem("cu.prodMin", JSON.stringify([...P.min])); localStorage.setItem("cu.prodComp", P.comp ? "1" : "0"); } catch(e){} };
 /* Filas de la hoja que dan de alta un proceso de la caja al tildarla */
-const PROD_PASO = { sepFre: "frentes", sepPat: "patillas", torEnv: "tornoEnv", torInt: "tornoEnv", torRec: "tornoEnt", lisLen: "lentillas", ensEnv: "ensEnv" };
-const PROD_RESP = { torEnv: { n: "Torno", ops: TORNO.filter(x => x !== "Cutter interno") }, ensEnv: { n: "Ensamblador", ops: ENSAMB } };
+const PROD_PASO = { sepFre: "frentes", patGrab: "patillas", lisLen: "lentillas", ensEnv: "ensEnv" };
+/* Filas que solo marcan cumplido pero ofrecen las cajas que todavía no terminaron ese proceso */
+const PROD_PEND = { sepPat: "patillas", patSep: "patillas", tampo: "patillas", patCut: "patillas" };
+const PROD_RESP = { ensEnv: { n: "Ensamblador", ops: ENSAMB } };
 const prodConCajas = f => f !== "desp";
 const prodCaja = it => it.caja ? S.cajas.get(it.caja) : null;
 const prodUnid = it => { const c = prodCaja(it); return Number(c ? c.cantidad : it.cant) || 0; };
@@ -2117,8 +2118,8 @@ function prodHechoDe(it){
 }
 const horaDe = at => { if (!at) return ""; const d = new Date(at); return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
 function prodCandidatas(fila){
-  const k = PROD_PASO[fila];
-  return [...S.cajas.values()].filter(c => c.activa && (!k || (aplica(proc(k), c) && !done(c, k) && bloqueo(proc(k), c) !== "vuelta")))
+  const k = PROD_PASO[fila], pend = PROD_PEND[fila];
+  return [...S.cajas.values()].filter(c => c.activa && (!k || (aplica(proc(k), c) && !done(c, k) && bloqueo(proc(k), c) !== "vuelta")) && (!pend || !done(c, pend)))
     .sort((a,b) => (a.pedido||"").localeCompare(b.pedido||"") || a.codigo.localeCompare(b.codigo));
 }
 const faltaTxt = b => b ? "Falta " + ((STAGES[b] && STAGES[b].label) || (proc(b) && proc(b).n) || b) : "";
@@ -2186,7 +2187,7 @@ function prodPicker(){
   const vis = L.slice(0, 150);
   return `<div class="pk-bg"><div class="pk" role="dialog" aria-label="Elegir cajas">
     <div class="pk-h"><div><b>Elegir cajas</b><small>${esc(f.g)}${f.n ? " · " + esc(f.n) : ""} · ${esc(dn)} ${esc(ddmm(sumarDias(P.lunes, K.dia)))}</small></div><button class="btn" data-prodpkcancel="1">Cerrar</button></div>
-    <p class="pk-hint">${ya.size ? (ya.size === 1 ? "No aparece la caja que ya está" : `No aparecen las ${ya.size} cajas que ya están`) + " en esta fila esta semana (cada caja va en un solo día). " : ""}${k ? `Aparecen las cajas que todavía no tienen <b>${esc((STAGES[k] && STAGES[k].label) || proc(k).n)}</b>. Al tildarlas en la hoja se da de alta ese proceso en la caja.` : "Esta fila no cambia nada en la caja: al tildarla solo queda marcada como cumplida."}</p>
+    <p class="pk-hint">${ya.size ? (ya.size === 1 ? "No aparece la caja que ya está" : `No aparecen las ${ya.size} cajas que ya están`) + " en esta fila esta semana (cada caja va en un solo día). " : ""}${k ? `Aparecen las cajas que todavía no tienen <b>${esc((STAGES[k] && STAGES[k].label) || proc(k).n)}</b>. Al tildarlas en la hoja se da de alta ese proceso en la caja.` : `${PROD_PEND[K.fila] ? "Aparecen las cajas que todavía no terminaron Patillas. " : ""}Esta fila no cambia nada en la caja: al tildarla solo queda marcada como cumplida.${K.fila !== "patGrab" && PROD_PEND[K.fila] ? " El proceso Patillas se da de alta en Patillas › Grabado." : ""}`}</p>
     <div class="pk-tools"><input type="search" id="pkQ" value="${esc(K.q)}" placeholder="Buscar caja, modelo o cliente" aria-label="Buscar caja">
       <span class="views">${[["todas","Todas"],["receta","Receta"],["sol","Sol"]].map(([v,n]) => `<button data-prodpklin="${v}" class="${K.lin===v?"on":""}">${n}</button>`).join("")}</span></div>
     ${rs ? `<label class="pk-r">${esc(rs.n)} <select id="pkR"><option value="">Elegir después</option>${rs.ops.map(o => `<option ${K.r === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>` : ""}
@@ -2198,7 +2199,7 @@ function prodPicker(){
 }
 function renderProduccion(){
   const P = prodVista(); asegurarProd();
-  const items = prodSemana(); const hoy = today();
+  const filasOk = new Set(PROD_FILAS.map(f => f.id)); const items = prodSemana().filter(it => filasOk.has(it.fila)); const hoy = today();
   const dias = PROD_DIAS.map((n, i) => ({ n, i, iso: sumarDias(P.lunes, i) }));
   const enCelda = (f, d) => items.filter(it => it.fila === f && it.dia === d);
   const ok = it => !!prodHechoDe(it);
@@ -2291,7 +2292,7 @@ async function prodClick(t){
     if (!editaProd()) return true;
     try { const sn = await S.db.doc("produccion/" + sumarDias(P.lunes, -7)).get(); const prev = sn.exists ? (sn.data().items || []) : [];
       const yaSem = new Set(prodSemana().filter(x => x.caja).map(x => x.fila + "|" + x.caja));
-      const copia = prev.filter(x => !x.caja || (S.cajas.get(x.caja) && !(PROD_PASO[x.fila] && done(S.cajas.get(x.caja), PROD_PASO[x.fila])) && !yaSem.has(x.fila + "|" + x.caja) && (yaSem.add(x.fila + "|" + x.caja), true)));
+      const copia = prev.filter(x => PROD_FILAS.some(f => f.id === x.fila)).filter(x => !x.caja || (S.cajas.get(x.caja) && !(PROD_PASO[x.fila] && done(S.cajas.get(x.caja), PROD_PASO[x.fila])) && !yaSem.has(x.fila + "|" + x.caja) && (yaSem.add(x.fila + "|" + x.caja), true)));
       if (!copia.length){ toast("La semana anterior no tiene objetivos pendientes para copiar.", null, true); return true; }
       await guardarProdItems(copia.map(x => ({ ...x, id: prodId() }))); toast(`Se copiaron ${copia.length} objetivos (sin las cajas ya hechas). Editalos si cambia algo.`); } catch(e){ failed(e); }
     return true;
@@ -2312,7 +2313,7 @@ async function prodAlta(t, it){
   const P = S.prod; const k = PROD_PASO[it.fila]; const c = S.cajas.get(it.caja);
   if (!c || prodHechoDe(it)){ render(true); return; }
   const b = bloqueo(proc(k), c); if (b){ toast(`${esc(it.caja)}: ${esc(faltaTxt(b))}.`, null, true); t.checked = false; return; }
-  const r = it.fila === "torInt" ? "Cutter interno" : PROD_RESP[it.fila] ? it.r : null;
+  const r = PROD_RESP[it.fila] ? it.r : null;
   if (PROD_RESP[it.fila] && !r){ toast(`Elegí ${PROD_RESP[it.fila].n.toLowerCase()} de ${esc(it.caja)} antes de tildarla.`, null, true); t.checked = false; const s = document.querySelector(`select[data-prodr="${CSS.escape(it.id)}"]`); if (s) s.focus(); return; }
   const prev = S.resp[k]; if (r) S.resp[k] = r;
   let ok = false; try { ok = await terminar(it.caja, k); } finally { if (r){ if (prev === undefined) delete S.resp[k]; else S.resp[k] = prev; } }
