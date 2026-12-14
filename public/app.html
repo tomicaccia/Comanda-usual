@@ -89,6 +89,7 @@ button.code{cursor:pointer} button.code:hover{color:var(--accent)}
 .t-foot{padding:0 14px 14px;display:flex}
 .t-foot button{flex:1;font:600 13.5px/1 var(--f-body);border:0;border-radius:8px;padding:11px;cursor:pointer;background:var(--accent);color:var(--accent-ink);transition:filter .12s}
 .t-foot button:hover{filter:brightness(1.1)}
+.t-foot{gap:6px}.t-foot button.t-sec{flex:0 1 auto;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);font-weight:500;font-size:12.5px;padding:11px 10px}
 .t-foot button:disabled{opacity:.45;cursor:progress}
 /* Vista lista: una caja por fila */
 .grid.lista{grid-template-columns:1fr;gap:6px}
@@ -707,7 +708,7 @@ function bloqueo(p,c){
   return null;
 }
 function gotoAttr(k){ const s = STAGES[k]; return s ? `data-goto="${s.tab}" data-etapa="${s.etapa}"` : `data-goto="${k}"`; }
-function terminadas(g){ return [...S.cajas.values()].filter(c=>c.activa && enLinea(c) && aplica(g.P,c) && done(c,g.fin) && (g.tab==="ensamblado" || !done(c,"ensRec"))).sort((a,b)=>((b.procesos[g.fin].at||0)-(a.procesos[g.fin].at||0))); }
+function terminadas(g){ return [...S.cajas.values()].filter(c=>c.activa && !(c.procesos && c.procesos[g.fin] && c.procesos[g.fin].no) && enLinea(c) && aplica(g.P,c) && done(c,g.fin) && (g.tab==="ensamblado" || !done(c,"ensRec"))).sort((a,b)=>((b.procesos[g.fin].at||0)-(a.procesos[g.fin].at||0))); }
 function pendientes(p){
   const out = [];
   for (const c of S.cajas.values()){
@@ -769,7 +770,7 @@ function ticket(c, p){
       ${stepsHTML(c,p.k)}
       <button class="link" data-open="${esc(c.codigo)}">Ver detalle</button>
     </div>
-    <div class="t-foot"><button data-fin="${esc(c.codigo)}" ${busy||!S.canWrite?"disabled":""}>${busy?"Guardando…":esc(p.boton||"Terminar")}</button></div>
+    <div class="t-foot"><button data-fin="${esc(c.codigo)}" ${busy||!S.canWrite?"disabled":""}>${busy?"Guardando…":esc(p.boton||"Terminar")}</button>${p.k==="tornoEnv"?`<button class="t-sec" data-sintorno="${esc(c.codigo)}" ${busy||!S.canWrite?"disabled":""} title="La caja sale de Torno sin pasar por el torno">No necesita torno</button>`:""}</div>
   </article>`;
 }
 /* ---------- colores de la caja ---------- */
@@ -829,7 +830,7 @@ function renderProceso(p){
   const nSel = S.sel.size; const allSel = list.length > 0 && list.every(c=>S.sel.has(c.codigo));
   const bar = S.loaded && list.length ? `<div class="bulk">
       <label class="pick all"><input type="checkbox" id="selAll" ${allSel?"checked":""}><span>${allSel?"Quitar selección":`Seleccionar ${q?"las filtradas":"todas"} (${list.length})`}</span></label>
-      <button class="btn primary" id="finSel" ${nSel&&S.canWrite&&!S.bulkBusy?"":"disabled"}>${S.bulkBusy?`Guardando… ${S.bulkBusy}`:`${esc(p.bulk||"Terminar seleccionadas")}${nSel?` (${nSel})`:""}`}</button>
+      ${p.k==="tornoEnv"?`<button class="btn" id="sinTornoSel" ${nSel&&S.canWrite&&!S.bulkBusy?"":"disabled"}>No necesitan torno${nSel?` (${nSel})`:""}</button>`:""}<button class="btn primary" id="finSel" ${nSel&&S.canWrite&&!S.bulkBusy?"":"disabled"}>${S.bulkBusy?`Guardando… ${S.bulkBusy}`:`${esc(p.bulk||"Terminar seleccionadas")}${nSel?` (${nSel})`:""}`}</button>
     </div>` : "";
   let body;
   if (!S.loaded) body = `<div class="empty"><b>${S.stale?"No se pudo conectar todavía":"Cargando cajas…"}</b>${S.stale?"Revisá la conexión; la lista aparece sola cuando responda.":"Las comandas aparecen en un momento."}</div>`;
@@ -2502,6 +2503,19 @@ async function terminar(codigo, k){
   } catch(e){ failed(e); }
   finally { S.busy.delete(codigo); if (S.q && norm(S.q)===codigo) S.q=""; render(true); }
 }
+/* "No necesita torno": la caja sale de Torno (queda como enviada y entregada con marca no:true) sin registro ni pago */
+async function sinTorno(codes){
+  if (!S.db || S.bulkBusy) return; codes = codes.filter(id => S.cajas.has(id)); if (!codes.length) return;
+  const hecho = []; S.bulkBusy = `0/${codes.length}`; render(true);
+  for (const codigo of codes){
+    const entry = { f: today(), at: Date.now(), r: "No necesita torno", no: true, ...(S.uid ? { por: S.uid } : {}) };
+    try { await S.db.collection("cajas").doc(codigo).update({ procesos: { tornoEnv: entry, tornoEnt: entry } }); hecho.push(codigo); S.sel.delete(codigo); }
+    catch(e){ failed(e); break; }
+    S.bulkBusy = `${hecho.length}/${codes.length}`; render(true);
+  }
+  S.bulkBusy = null; render(true);
+  if (hecho.length) toast(hecho.length === 1 ? `<b>${esc(hecho[0])}</b> no necesita torno: salió de Torno` : `${hecho.length} cajas no necesitan torno: salieron de Torno`, async () => { for (const c of hecho) await deshacer(c, "tornoEnv", true); toast(hecho.length === 1 ? `${esc(hecho[0])} volvió a Lista para torno` : `${hecho.length} cajas volvieron a Lista para torno`); });
+}
 async function terminarVarias(k, lista){
   const p = proc(k);
   if (!S.db || S.bulkBusy) return;
@@ -2535,6 +2549,7 @@ async function deshacer(codigo, k, silent, movId, regId){
   if (STAGES[k] && STAGES[k].etapa === "proceso"){ const reg = regId || S.cajas.get(codigo)?.procesos?.[k]?.reg; if (reg){ try { await S.db.collection("registros").doc(reg).delete(); } catch(e){} } }
   if (k === "calibrado"){ const mov = movId || S.cajas.get(codigo)?.procesos?.calibrado?.mov; if (mov){ try { await S.db.collection("stockMov").doc(mov).delete(); } catch(e){ failed(e); return; } } }
   const patch = { procesos: { [k]: null } };
+  const e0 = S.cajas.get(codigo)?.procesos?.[k]; if (e0 && e0.no && (k === "tornoEnv" || k === "tornoEnt")) patch.procesos = { tornoEnv: null, tornoEnt: null };
   if (k === "despacho"){ patch.activa = true; patch.fDesp = null; }
   try { await S.db.collection("cajas").doc(codigo).update(patch); S.recent = S.recent.filter(r=>!(r.codigo===codigo&&r.k===k)); if (!silent) toast(`Se deshizo ${esc(proc(k).label||proc(k).n)} de <b>${esc(codigo)}</b>`); }
   catch(e){ failed(e); }
@@ -2598,6 +2613,8 @@ document.addEventListener("click", async ev => {
   if (t.id === "despSi"){ return confirmarDespacho(); }
   if (t.dataset.fingrp){ const g = t.dataset.fingrp; const codes = pendientes(proc("despacho")).filter(c=>distDe(c)===g && S.sel.has(c.codigo)).map(c=>c.codigo); return terminarVarias("despacho", codes); }
   if (t.dataset.vista){ S.vista = t.dataset.vista; try{localStorage.setItem("cu.vista",S.vista);}catch(e){} render(); return; }
+  if (t.dataset.sintorno){ return sinTorno([t.dataset.sintorno]); }
+  if (t.id === "sinTornoSel"){ return sinTorno([...S.sel]); }
   if (t.id === "finSel"){ const p = curProc(); return p && terminarVarias(p.k); }
   if (t.dataset.tab){ S.tab = t.dataset.tab; S.shown = PAGE; S.q = ""; S.sel.clear(); try{localStorage.setItem("cu.tab",S.tab);}catch(e){} try{history.replaceState(null,"","#"+S.tab);}catch(e){} render(); return; }
   if (t.dataset.etapa && !t.dataset.goto && GRUPOS[S.tab]){ S.etapas[S.tab] = t.dataset.etapa; S.shown = PAGE; S.sel.clear(); try{localStorage.setItem("cu.etapas",JSON.stringify(S.etapas));}catch(e){} render(); return; }
