@@ -672,7 +672,7 @@ const puedeProc = k => !PERM || PERM.procesos === "*" || PERM.procesos.includes(
 const permite = f => !PERM || !!PERM[f];
 
 const S = { tab: "produccion", esAdmin: false, seg: { modo: "activas", desde: "", hasta: "", key: "", rows: [], loading: false, error: false, truncado: false }, prod: { lunes: "", key: "", doc: null, hechos: new Map(), atrasos: [], loading: true, unsub: null, add: null, edit: null, atr: null }, q: "", cajas: new Map(), loaded: false, stale: false, error: null,
-  db: null, user: null, uid: null, canWrite: true, busy: new Set(), sel: new Set(), bulkBusy: null, pago: { desde: "", hasta: "", key: "", rows: [], loading: false, unsub: null, todos: false }, precios: { receta: 80, sol: 50 }, insumos: new Map(), insMovs: [], insVer: {}, est: { modo: "pedido", desde: "", hasta: "", linea: "todas", dist: "", modelo: "", color: "", lente: "", base: "", cajas: [], key: "", loading: false }, man: { codigo: "", rows: [{ color: "", seg: "", cant: "" }], lista: [], creando: null }, plVista: "previa", baseSel: {}, rep: { desde: "", hasta: "", resp: "", key: "", rows: [], loading: false, unsub: null }, filtroProc: {}, stock: new Map(), movs: [], carritos: { receta: { items: [], bultoActual: 1, cliente: "", remito: "", fecha: "", cats: {} }, sol: { items: [], bultoActual: 1, cliente: "", remito: "", fecha: "", cats: {} } }, linea: "receta", planillas: [], verPlanilla: false, confirmDesp: false, confirmVaciar: false, despBusy: null, printPed: null, printFmt: "a4x10", printExcl: new Set(), creado: null, info: new Set(), editInfo: null, editRows: [], shown: PAGE, resp: {}, recent: [], drawer: null, names: {} };
+  db: null, user: null, uid: null, canWrite: true, busy: new Set(), sel: new Set(), bulkBusy: null, pago: { desde: "", hasta: "", key: "", rows: [], loading: false, unsub: null, todos: false }, precios: { receta: 80, sol: 50 }, pagoT: { desde: "", hasta: "", key: "", rows: [], loading: false, unsub: null, todos: false }, precioTorno: 65, insumos: new Map(), insMovs: [], insVer: {}, est: { modo: "pedido", desde: "", hasta: "", linea: "todas", dist: "", modelo: "", color: "", lente: "", base: "", cajas: [], key: "", loading: false }, man: { codigo: "", rows: [{ color: "", seg: "", cant: "" }], lista: [], creando: null }, plVista: "previa", baseSel: {}, rep: { desde: "", hasta: "", resp: "", key: "", rows: [], loading: false, unsub: null }, filtroProc: {}, stock: new Map(), movs: [], carritos: { receta: { items: [], bultoActual: 1, cliente: "", remito: "", fecha: "", cats: {} }, sol: { items: [], bultoActual: 1, cliente: "", remito: "", fecha: "", cats: {} } }, linea: "receta", planillas: [], verPlanilla: false, confirmDesp: false, confirmVaciar: false, despBusy: null, printPed: null, printFmt: "a4x10", printExcl: new Set(), creado: null, info: new Set(), editInfo: null, editRows: [], shown: PAGE, resp: {}, recent: [], drawer: null, names: {} };
 Object.defineProperty(S, "carrito", { get(){ return S.carritos[S.linea]; }, set(v){ S.carritos[S.linea] = v; } });
 try { const l = localStorage.getItem("cu.linea"); if (l === "sol" || l === "receta") S.linea = l; } catch(e) {}
 S.etapas = {ensamblado:"lista", torno:"lista"};
@@ -746,6 +746,7 @@ function renderTabs(){
     + (puedeVer("insumos") ? `<button data-tab="insumos" class="${S.tab==="insumos"?"on":""}">Fundas y cajas</button>` : "")
     + (puedeVer("piezas") ? `<button data-tab="piezas" class="${S.tab==="piezas"?"on":""}">Stock frentes y patillas</button>` : "")
     + (puedeVer("pagos") ? `<button data-tab="pagos" class="${S.tab==="pagos"?"on":""}">Pago ensambladores</button>` : "")
+    + (puedeVer("pagotorno") ? `<button data-tab="pagotorno" class="${S.tab==="pagotorno"?"on":""}">Pago torno</button>` : "")
     + (S.linea==="sol" && puedeVer("stock") ? `<button data-tab="stock" class="${S.tab==="stock"?"on":""}">Stock de lentes</button>` : "")
     + (puedeVer("imprimir") ? `<button data-tab="imprimir" class="${S.tab==="imprimir"?"on":""}">Stickers y rótulos</button>` : "")
     + (puedeVer("alta") ? `<button data-tab="alta" class="${S.tab==="alta"?"on":""}">+ Cargar pedido</button>` : "");
@@ -2407,6 +2408,9 @@ function xlsxPagos(){
   const last = filas.length + 2, t = last + 1;
   rows.push(`<row r="${t}">${cel("A"+t, "Total", 2)}${["B","D","E","G","H","I"].map(c => `<c r="${c}${t}" s="2"><f>SUM(${c}3:${c}${last})</f></c>`).join("")}</row>`);
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="9" width="15" customWidth="1"/></cols><sheetData>${rows.join("")}</sheetData></worksheet>`;
+  return libroXlsx(sheet);
+}
+function libroXlsx(sheet){
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf borderId="1" applyBorder="1"/><xf fontId="1" borderId="1" applyFont="1" applyBorder="1"/></cellXfs></styleSheet>`;
   return zipStore([
     ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
@@ -2420,6 +2424,77 @@ async function descargarPagos(){
   if (!dl){ toast("La descarga no está disponible en esta vista.", null, true); return; }
   const name = `Pago ensambladores ${fechaAR(S.pago.desde).replace(/\//g,"-")} al ${fechaAR(S.pago.hasta).replace(/\//g,"-")}.xlsx`;
   try { await dl.save({ filename: name, data: new Blob([xlsxPagos()]) }); toast(`Descargado: ${esc(name)}`); }
+  catch(e){ if (e && e.code === "declined") return; toast("No se pudo descargar. Probá de nuevo.", null, true); }
+}
+
+/* ---------- Pago torno ---------- */
+const NO_PAGO_TORNO = ["Cutter interno"];
+function asegurarPagoTorno(){
+  if (!S.db) return;
+  const P = S.pagoT; const key = `${P.desde}|${P.hasta}`;
+  if (P.key === key) return;
+  if (P.unsub) P.unsub();
+  P.key = key; P.loading = true; P.rows = []; P.error = false;
+  P.unsub = S.db.collection("registros").where("tipo","==","torno").where("f",">=",P.desde).where("f","<=",P.hasta)
+    .onSnapshot(sn => { P.rows = sn.docs.map(d => ({ id: d.id, ...d.data() })); P.loading = false; render(true); }, () => { P.loading = false; P.error = true; render(true); });
+}
+function calcPagoTorno(){
+  const P = S.pagoT; const pr = S.precioTorno;
+  const m = new Map();
+  for (const n of TORNO) if (!NO_PAGO_TORNO.includes(n)) m.set(n, { receta: 0, sol: 0, cajas: 0 });
+  for (const r of P.rows){ const n = r.r || "Sin asignar"; if (NO_PAGO_TORNO.includes(n)) continue;
+    const v = m.get(n) || { receta: 0, sol: 0, cajas: 0 };
+    if ((r.linea || "receta") === "sol") v.sol += Number(r.cant)||0; else v.receta += Number(r.cant)||0;
+    v.cajas++; m.set(n, v); }
+  return [...m.entries()].map(([n, v]) => { const u = v.receta + v.sol, tot = u * pr; return { n, ...v, u, tot, red: redondeo500(tot) }; })
+    .sort((a,b) => b.tot - a.tot || a.n.localeCompare(b.n));
+}
+function renderPagoTorno(){
+  asegurarPagoTorno();
+  const P = S.pagoT; const pr = S.precioTorno;
+  const quick = [["semana","Esta semana"],["pasada","Semana pasada"],["mes","Este mes"]];
+  const filas = calcPagoTorno(); const conMov = filas.filter(f => f.u);
+  const T = filas.reduce((a,f) => ({ receta: a.receta + f.receta, sol: a.sol + f.sol, u: a.u + f.u, cajas: a.cajas + f.cajas, tot: a.tot + f.tot, red: a.red + f.red }), { receta: 0, sol: 0, u: 0, cajas: 0, tot: 0, red: 0 });
+  return `<div class="head"><div><h2>Pago torno</h2><p>Frentes que entregó cada torno en el período (receta y sol), a un precio por frente.</p></div></div>
+    <div class="filtros">
+      <div class="f-quick">${quick.map(([id,n]) => { const [d,h] = rangoRapido(id); return `<button class="btn ${P.desde===d&&P.hasta===h?"on":""}" data-pagotr="${id}">${n}</button>`; }).join("")}</div>
+      <label>Desde <input type="date" id="pagoTDesde" value="${esc(P.desde)}"></label>
+      <label>Hasta <input type="date" id="pagoTHasta" value="${esc(P.hasta)}"></label>
+      <label>Precio por frente <input type="number" min="0" step="0.5" id="precioTorno" value="${esc(pr)}" ${S.canWrite?"":"disabled"}></label>
+    </div>
+    ${P.loading ? `<div class="empty"><b>Cargando…</b></div>` : P.error ? `<div class="empty"><b>No se pudo cargar</b>Recargá la página.</div>` : `
+    <div class="kpis">
+      <div class="kpi"><span>Frentes torneados</span><b>${T.u.toLocaleString("es-AR")}</b><small>${T.cajas} caja${T.cajas===1?"":"s"} · ${pesos(pr)} c/u</small></div>
+      <div class="kpi"><span>Receta / Sol</span><b>${T.receta.toLocaleString("es-AR")} / ${T.sol.toLocaleString("es-AR")}</b><small>frentes</small></div>
+      <div class="kpi"><span>Total a pagar</span><b>${pesos(T.tot)}</b><small>${pesos(T.red)} redondeado</small></div>
+    </div>
+    <div class="tablewrap pagos"><table><thead><tr><th>Torno</th><th class="r">Frentes receta</th><th class="r">Frentes sol</th><th class="r">Total frentes</th><th class="r">Precio</th><th class="r">Total</th><th class="r">Redondeo</th></tr></thead><tbody>
+      ${(P.todos ? filas : conMov).map(f => `<tr class="${f.tot ? "" : "cero"}"><td><b>${esc(f.n)}</b>${f.cajas ? `<small> · ${f.cajas} caja${f.cajas===1?"":"s"}</small>` : ""}</td>
+        <td class="r">${f.receta || "—"}</td><td class="r">${f.sol || "—"}</td><td class="r">${f.u || "—"}</td><td class="r">${pesos(pr)}</td><td class="r ttl">${pesos(f.tot)}</td><td class="r red">${pesos(f.red)}</td></tr>`).join("") || `<tr><td colspan="7" class="dempty">Ningún torno entregó cajas en este período.</td></tr>`}
+      <tr class="ptot"><td>Total</td><td class="r">${T.receta}</td><td class="r">${T.sol}</td><td class="r">${T.u}</td><td class="r"></td><td class="r">${pesos(T.tot)}</td><td class="r">${pesos(T.red)}</td></tr>
+    </tbody></table></div>
+    <div class="row" style="gap:10px;align-items:center"><label class="pick"><input type="checkbox" id="pagoTTodos" ${P.todos?"checked":""}><span class="hint" style="margin:0">Mostrar también tornos sin cajas en el período</span></label>
+      <button class="btn" id="pagoTXlsx">Descargar Excel</button></div>
+    <p class="hint">Se cuenta cada caja el día que se marcó “Marcar entregada” en Torno, con la cantidad de la caja (1 frente por anteojo), y se le paga al torno al que se envió. Redondeo: hacia arriba, de a $500. No se paga “Cutter interno” ni las cajas marcadas “No necesita torno”.</p>`}`;
+}
+function xlsxPagoTorno(){
+  const P = S.pagoT; const pr = S.precioTorno; const filas = calcPagoTorno().filter(f => f.tot);
+  const x = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const cel = (ref, v, st) => typeof v === "number" ? `<c r="${ref}"${st?` s="${st}"`:""}><v>${v}</v></c>` : `<c r="${ref}"${st?` s="${st}"`:""} t="inlineStr"><is><t>${x(v)}</t></is></c>`;
+  const rows = [];
+  rows.push(`<row r="1">${cel("A1", `Pago torno ${fechaAR(P.desde)} al ${fechaAR(P.hasta)}`, 2)}</row>`);
+  rows.push(`<row r="2">${["Torno","Frentes receta","Frentes sol","Total frentes","Precio","Total","Redondeo"].map((t,i)=>cel(String.fromCharCode(65+i)+"2", t, 2)).join("")}</row>`);
+  filas.forEach((f, k) => { const r = k + 3;
+    rows.push(`<row r="${r}">${cel("A"+r, f.n, 1)}${cel("B"+r, f.receta, 1)}${cel("C"+r, f.sol, 1)}<c r="D${r}" s="1"><f>B${r}+C${r}</f><v>${f.u}</v></c>${cel("E"+r, pr, 1)}<c r="F${r}" s="1"><f>D${r}*E${r}</f><v>${f.tot}</v></c><c r="G${r}" s="1"><f>CEILING(F${r},500)</f><v>${f.red}</v></c></row>`); });
+  const last = filas.length + 2, t = last + 1;
+  rows.push(`<row r="${t}">${cel("A"+t, "Total", 2)}${["B","C","D","F","G"].map(c => `<c r="${c}${t}" s="2"><f>SUM(${c}3:${c}${last})</f></c>`).join("")}</row>`);
+  return libroXlsx(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="7" width="15" customWidth="1"/></cols><sheetData>${rows.join("")}</sheetData></worksheet>`);
+}
+async function descargarPagoTorno(){
+  const dl = await claude.use("downloads").catch(() => null);
+  if (!dl){ toast("La descarga no está disponible en esta vista.", null, true); return; }
+  const name = `Pago torno ${fechaAR(S.pagoT.desde).replace(/\//g,"-")} al ${fechaAR(S.pagoT.hasta).replace(/\//g,"-")}.xlsx`;
+  try { await dl.save({ filename: name, data: new Blob([xlsxPagoTorno()]) }); toast(`Descargado: ${esc(name)}`); }
   catch(e){ if (e && e.code === "declined") return; toast("No se pudo descargar. Probá de nuevo.", null, true); }
 }
 
@@ -2439,7 +2514,7 @@ function render(keepFocus){
   renderTabs();
   const ae = document.activeElement; const focusQ = keepFocus && ae && ae.id; const sel = ae && ae.selectionStart;
   const p = curProc();
-  $("#main").innerHTML = S.tab==="produccion" ? renderProduccion() : S.tab==="stock" ? renderStock() : S.tab==="despacho" ? renderDespacho() : p ? renderProceso(p) : GRUPOS[S.tab] ? renderTerminadas(GRUPOS[S.tab]) : S.tab==="pagos" ? renderPagos() : S.tab==="insumos" ? renderInsumos() : S.tab==="piezas" ? renderPiezas() : S.tab==="estadisticas" ? renderEstadisticas() : S.tab==="seguimiento" ? renderSeguimiento() : S.tab==="imprimir" ? renderImprimir() : renderAlta();
+  $("#main").innerHTML = S.tab==="produccion" ? renderProduccion() : S.tab==="stock" ? renderStock() : S.tab==="despacho" ? renderDespacho() : p ? renderProceso(p) : GRUPOS[S.tab] ? renderTerminadas(GRUPOS[S.tab]) : S.tab==="pagos" ? renderPagos() : S.tab==="pagotorno" ? renderPagoTorno() : S.tab==="insumos" ? renderInsumos() : S.tab==="piezas" ? renderPiezas() : S.tab==="estadisticas" ? renderEstadisticas() : S.tab==="seguimiento" ? renderSeguimiento() : S.tab==="imprimir" ? renderImprimir() : renderAlta();
   if (focusQ){ const el = document.getElementById(focusQ); if (el){ el.focus(); try{ el.setSelectionRange(sel,sel);}catch(e){} } }
   renderDrawer();
   $("#dot").className = "dot" + (S.loaded && !S.stale ? " live" : "");
@@ -2633,7 +2708,9 @@ document.addEventListener("click", async ev => {
   if (t.id === "impGo") return crearPedido();
   if (t.dataset.insmov) return moverInsumo(t.dataset.insid, t.dataset.insmov);
   if (t.dataset.pagor){ [S.pago.desde, S.pago.hasta] = rangoRapido(t.dataset.pagor); render(); return; }
+  if (t.dataset.pagotr){ [S.pagoT.desde, S.pagoT.hasta] = rangoRapido(t.dataset.pagotr); render(); return; }
   if (t.id === "pagoXlsx") return descargarPagos();
+  if (t.id === "pagoTXlsx") return descargarPagoTorno();
   if (t.id === "exAdd"){ const ex = [...(S.carrito.extras || []), { desc: "", cant: "" }]; guardarCarrito({ extras: ex }); const f = document.getElementById(`ex-${ex.length-1}-d`); if (f) f.focus(); return; }
   if (t.dataset.exdel){ const ex = [...(S.carrito.extras || [])]; ex.splice(+t.dataset.exdel, 1); guardarCarrito({ extras: ex }); return; }
   if (t.dataset.insver){ S.insVer[t.dataset.insver] = !S.insVer[t.dataset.insver]; render(); return; }
@@ -2693,6 +2770,10 @@ document.addEventListener("change", ev => {
   if (t.id === "segDesde" || t.id === "segHasta"){ if (t.value){ if (t.id === "segDesde") S.seg.desde = t.value; else S.seg.hasta = t.value; if (S.seg.desde > S.seg.hasta){ const x = S.seg.desde; S.seg.desde = S.seg.hasta; S.seg.hasta = x; } } S.shown = PAGE; render(); return; }
   if (t.id === "pagoDesde" || t.id === "pagoHasta"){ if (t.value){ if (t.id === "pagoDesde") S.pago.desde = t.value; else S.pago.hasta = t.value; if (S.pago.desde > S.pago.hasta){ const x = S.pago.desde; S.pago.desde = S.pago.hasta; S.pago.hasta = x; } } render(); return; }
   if (t.id === "pagoTodos"){ S.pago.todos = t.checked; render(); return; }
+  if (t.id === "pagoTDesde" || t.id === "pagoTHasta"){ if (t.value){ if (t.id === "pagoTDesde") S.pagoT.desde = t.value; else S.pagoT.hasta = t.value; if (S.pagoT.desde > S.pagoT.hasta){ const x = S.pagoT.desde; S.pagoT.desde = S.pagoT.hasta; S.pagoT.hasta = x; } } render(); return; }
+  if (t.id === "pagoTTodos"){ S.pagoT.todos = t.checked; render(); return; }
+  if (t.id === "precioTorno"){ S.precioTorno = Math.max(0, Number(t.value) || 0); render(true);
+    S.db.doc("config/preciosTorno").set({ frente: S.precioTorno, actualizado: Date.now() }).then(() => toast("Precio guardado")).catch(failed); return; }
   if (t.id === "precioReceta" || t.id === "precioSol"){ const v = Math.max(0, Number(t.value) || 0); S.precios = { ...S.precios, [t.id === "precioReceta" ? "receta" : "sol"]: v }; render(true);
     S.db.doc("config/precios").set({ ...S.precios, actualizado: Date.now() }).then(() => toast("Precio guardado")).catch(failed); return; }
   if (t.dataset && t.dataset.exi != null){ const ex = (S.carrito.extras || []).map(e => ({ ...e })); const r = ex[+t.dataset.exi]; if (r){ r[t.dataset.exf] = t.dataset.exf === "cant" ? (t.value === "" ? "" : Math.max(0, Number(t.value) || 0)) : t.value; guardarCarrito({ extras: ex }); } return; }
@@ -2706,7 +2787,7 @@ document.addEventListener("change", ev => {
   if (t.dataset && t.dataset.base){ if (t.value) S.baseSel[t.dataset.base] = t.value; else delete S.baseSel[t.dataset.base]; render(true); return; }
   if (t.id === "linea"){ S.linea = t.value === "sol" ? "sol" : "receta"; try{localStorage.setItem("cu.linea",S.linea);}catch(e){}
     S.sel.clear(); S.q = ""; S.shown = PAGE; S.verPlanilla = false; S.confirmDesp = false; S.printPed = null; S.printExcl.clear();
-    if (!tabsLinea().some(p=>p.k===S.tab) && !["produccion","seguimiento","alta","imprimir","estadisticas","insumos","piezas","pagos"].includes(S.tab) && !(S.tab==="stock" && S.linea==="sol")) S.tab = "frentes";
+    if (!tabsLinea().some(p=>p.k===S.tab) && !["produccion","seguimiento","alta","imprimir","estadisticas","insumos","piezas","pagos","pagotorno"].includes(S.tab) && !(S.tab==="stock" && S.linea==="sol")) S.tab = "frentes";
     render(); return; }
   if (t.dataset && t.dataset.incl){ if (t.checked) S.printExcl.delete(t.dataset.incl); else S.printExcl.add(t.dataset.incl); render(); return; }
   if (t.id === "printAll"){ const p = pedidosActivos().find(x=>x.ped===S.printPed); if (p) p.cajas.forEach(c => t.checked ? S.printExcl.delete(c.codigo) : S.printExcl.add(c.codigo)); render(); return; }
@@ -2743,9 +2824,10 @@ async function start(){
   [S.rep.desde, S.rep.hasta] = rangoRapido("semana");
   [S.est.desde, S.est.hasta] = rangoEst("mes");
   [S.pago.desde, S.pago.hasta] = rangoRapido("semana");
+  [S.pagoT.desde, S.pagoT.hasta] = rangoRapido("semana");
   S.prod.lunes = lunesDe(today());
   [S.seg.desde, S.seg.hasta] = rangoEst("mes");
-  if (!tabsLinea().some(p=>p.k===S.tab) && S.tab!=="produccion" && S.tab!=="seguimiento" && S.tab!=="alta" && S.tab!=="imprimir" && S.tab!=="estadisticas" && S.tab!=="insumos" && S.tab!=="piezas" && S.tab!=="pagos" && !(S.tab==="stock" && S.linea==="sol")) S.tab = "produccion";
+  if (!tabsLinea().some(p=>p.k===S.tab) && S.tab!=="produccion" && S.tab!=="seguimiento" && S.tab!=="alta" && S.tab!=="imprimir" && S.tab!=="estadisticas" && S.tab!=="insumos" && S.tab!=="piezas" && S.tab!=="pagos" && S.tab!=="pagotorno" && !(S.tab==="stock" && S.linea==="sol")) S.tab = "produccion";
   render();
   if (!window.claude || !window.claude.use){ S.error = "Abrí esta página en Claude para conectarte"; render(); return; }
   const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
@@ -2755,6 +2837,7 @@ async function start(){
   const timer = setTimeout(()=>{ S.stale = true; render(true); }, 10000);
   for (const lin of ["receta","sol"]) db.doc(carritoPath(lin)).onSnapshot(sn => { if (sn.exists){ const d = sn.data(); S.carritos[lin] = { ...CARRITO_VACIO(), ...d, items: [...(d.items||[])], cats: { ...(d.cats||{}) } }; render(true); } }, () => {});
   db.collection("stock").onSnapshot(sn => { S.stock = new Map(sn.docs.map(d => [d.id, { id: d.id, ...d.data() }])); render(true); }, () => {});
+  db.doc("config/preciosTorno").onSnapshot(sn => { if (sn.exists){ const d = sn.data(); S.precioTorno = Number(d.frente) || 0; render(true); } }, () => {});
   db.doc("config/precios").onSnapshot(sn => { if (sn.exists){ const d = sn.data(); S.precios = { receta: Number(d.receta) || 0, sol: Number(d.sol) || 0 }; render(true); } }, () => {});
   db.collection("insumos").onSnapshot(sn => { S.insumos = new Map(sn.docs.map(d => [d.id, { id: d.id, ...d.data() }])); render(true); }, () => {});
   db.collection("piezas").onSnapshot(sn => { S.pz = new Map(sn.docs.map(d => [d.id, { id: d.id, ...d.data() }])); render(true); }, () => {});
