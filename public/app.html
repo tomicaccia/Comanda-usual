@@ -2180,13 +2180,13 @@ function prodForm(fila, dia, it){
 function prodPicker(){
   const P = S.prod, K = P.pick; if (!K) return "";
   const f = PROD_FILAS.find(x => x.id === K.fila); const dn = PROD_DIAS[K.dia]; const k = PROD_PASO[K.fila]; const rs = PROD_RESP[K.fila];
-  const ya = new Set(prodSemana().filter(it => it.caja && it.fila === K.fila && it.dia === K.dia).map(it => it.caja));
+  const ya = new Set(prodSemana().filter(it => it.caja && it.fila === K.fila).map(it => it.caja));
   const q = norm(K.q);
   const L = prodCandidatas(K.fila).filter(c => !ya.has(c.codigo) && (K.lin === "todas" || lineaDe(c) === K.lin) && (!q || match(c, q) || norm(c.modelo).includes(q)));
   const vis = L.slice(0, 150);
   return `<div class="pk-bg"><div class="pk" role="dialog" aria-label="Elegir cajas">
     <div class="pk-h"><div><b>Elegir cajas</b><small>${esc(f.g)}${f.n ? " · " + esc(f.n) : ""} · ${esc(dn)} ${esc(ddmm(sumarDias(P.lunes, K.dia)))}</small></div><button class="btn" data-prodpkcancel="1">Cerrar</button></div>
-    <p class="pk-hint">${k ? `Aparecen las cajas que todavía no tienen <b>${esc((STAGES[k] && STAGES[k].label) || proc(k).n)}</b>. Al tildarlas en la hoja se da de alta ese proceso en la caja.` : "Esta fila no cambia nada en la caja: al tildarla solo queda marcada como cumplida."}</p>
+    <p class="pk-hint">${ya.size ? (ya.size === 1 ? "No aparece la caja que ya está" : `No aparecen las ${ya.size} cajas que ya están`) + " en esta fila esta semana (cada caja va en un solo día). " : ""}${k ? `Aparecen las cajas que todavía no tienen <b>${esc((STAGES[k] && STAGES[k].label) || proc(k).n)}</b>. Al tildarlas en la hoja se da de alta ese proceso en la caja.` : "Esta fila no cambia nada en la caja: al tildarla solo queda marcada como cumplida."}</p>
     <div class="pk-tools"><input type="search" id="pkQ" value="${esc(K.q)}" placeholder="Buscar caja, modelo o cliente" aria-label="Buscar caja">
       <span class="views">${[["todas","Todas"],["receta","Receta"],["sol","Sol"]].map(([v,n]) => `<button data-prodpklin="${v}" class="${K.lin===v?"on":""}">${n}</button>`).join("")}</span></div>
     ${rs ? `<label class="pk-r">${esc(rs.n)} <select id="pkR"><option value="">Elegir después</option>${rs.ops.map(o => `<option ${K.r === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>` : ""}
@@ -2263,7 +2263,8 @@ async function prodClick(t){
   if (t.dataset.prodpkok){
     const K = P.pick; if (!K || !editaProd() || !K.sel.size) return true;
     const items = [...prodSemana()];
-    for (const cod of K.sel){ const c = S.cajas.get(cod); if (!c) continue;
+    const ya = new Set(items.filter(it => it.caja && it.fila === K.fila).map(it => it.caja));
+    for (const cod of K.sel){ const c = S.cajas.get(cod); if (!c || ya.has(cod)) continue; ya.add(cod);
       items.push({ id: prodId(), fila: K.fila, dia: K.dia, caja: cod, modelo: c.modelo || "", cant: Number(c.cantidad) || 0, ...(K.r ? { r: K.r } : {}) }); }
     const n = K.sel.size; P.pick = null; await guardarProdItems(items); toast(`Se agregaron ${n} caja${n === 1 ? "" : "s"} a la hoja`); return true;
   }
@@ -2289,7 +2290,8 @@ async function prodClick(t){
   if (t.dataset.prodcopiar){
     if (!editaProd()) return true;
     try { const sn = await S.db.doc("produccion/" + sumarDias(P.lunes, -7)).get(); const prev = sn.exists ? (sn.data().items || []) : [];
-      const copia = prev.filter(x => !x.caja || (S.cajas.get(x.caja) && !(PROD_PASO[x.fila] && done(S.cajas.get(x.caja), PROD_PASO[x.fila]))));
+      const yaSem = new Set(prodSemana().filter(x => x.caja).map(x => x.fila + "|" + x.caja));
+      const copia = prev.filter(x => !x.caja || (S.cajas.get(x.caja) && !(PROD_PASO[x.fila] && done(S.cajas.get(x.caja), PROD_PASO[x.fila])) && !yaSem.has(x.fila + "|" + x.caja) && (yaSem.add(x.fila + "|" + x.caja), true)));
       if (!copia.length){ toast("La semana anterior no tiene objetivos pendientes para copiar.", null, true); return true; }
       await guardarProdItems(copia.map(x => ({ ...x, id: prodId() }))); toast(`Se copiaron ${copia.length} objetivos (sin las cajas ya hechas). Editalos si cambia algo.`); } catch(e){ failed(e); }
     return true;
