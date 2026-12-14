@@ -119,6 +119,8 @@ tbody tr:last-child td{border-bottom:0}
 th{font:600 10.5px var(--f-body);text-transform:uppercase;letter-spacing:.06em;color:var(--faint);background:var(--surface);position:sticky;top:0}
 td.c{font-family:var(--f-mono);font-weight:600}
 td.y{color:var(--ok);font-family:var(--f-mono);font-size:12.5px} td.n{color:var(--faint)} td.na{color:var(--faint);opacity:.4}
+td.anul{color:var(--muted);font-size:12px;font-style:italic;white-space:nowrap}
+.st.anul{color:var(--muted);text-decoration:line-through}
 td.pp{color:var(--warn);font-weight:600} td.ls{color:var(--accent);font-weight:600}
 tbody tr:hover td{background:var(--surface-2)}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px}
@@ -753,6 +755,7 @@ function stepsHTML(c, current){
   const curTab = STAGES[current] ? STAGES[current].tab : current;
   return `<div class="steps">${PROCESOS.filter(p=>aplica(p,c)&&p.k!==curTab).map(p=>{
     const g = GRUPOS[p.k];
+    if (g && c.procesos && c.procesos[g.fin] && c.procesos[g.fin].no) return `<span class="st anul" title="Torno anulado: no necesita torno">${esc(p.corto)} ✕</span>`;
     if (g){ const e = estado(g,c); return `<span class="st ${e==="terminada"?"d":e==="proceso"?"p":""}" title="${esc(g.n)}: ${e==="terminada"?"terminado":e==="proceso"?"en proceso":e==="lista"?esc(g.lista.toLowerCase()):"todavía no"}">${esc(p.corto)}${e==="proceso"?" ·":""}</span>`; }
     return `<span class="st ${done(c,p.k)?"d":""}" title="${esc(p.n)}${done(c,p.k)?": "+fmt(c.procesos[p.k].f):""}">${esc(p.corto)}</span>`; }).join("")}</div>`;
 }
@@ -931,7 +934,7 @@ async function cargarSegDesp(force){
   G.loading = false; if (S.tab === "seguimiento") render(true);
 }
 function celdasProc(c){
-  return tabsLinea().map(p=>GRUPOS[p.k]&&aplica(p,c)?(()=>{const g=GRUPOS[p.k]; const e=estado(g,c); return e==="terminada"||(done(c,g.fin))?`<td class="y">${esc(fmt(c.procesos[g.fin].f))}</td>`:e==="proceso"?`<td class="pp">En proc.</td>`:e==="lista"?`<td class="ls">Lista</td>`:`<td class="n">—</td>`;})():!aplica(p,c)?`<td class="na">·</td>`:done(c,p.k)?`<td class="y">${esc(fmt(c.procesos[p.k].f))}</td>`:`<td class="n">—</td>`).join("");
+  return tabsLinea().map(p=>GRUPOS[p.k]&&aplica(p,c)?(()=>{const g=GRUPOS[p.k]; const e=estado(g,c); if (c.procesos && c.procesos[g.fin] && c.procesos[g.fin].no) return `<td class="anul">Torno anulado</td>`; return e==="terminada"||(done(c,g.fin))?`<td class="y">${esc(fmt(c.procesos[g.fin].f))}</td>`:e==="proceso"?`<td class="pp">En proc.</td>`:e==="lista"?`<td class="ls">Lista</td>`:`<td class="n">—</td>`;})():!aplica(p,c)?`<td class="na">·</td>`:done(c,p.k)?`<td class="y">${esc(fmt(c.procesos[p.k].f))}</td>`:`<td class="n">—</td>`).join("");
 }
 function renderSeguimiento(){
   const q = norm(S.q); const G = S.seg; const desp = S.esAdmin && G.modo === "despachadas";
