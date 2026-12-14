@@ -2546,6 +2546,20 @@ function flechaDrawer(){ const d = document.querySelector(".drawer"), b = docume
 document.addEventListener("scroll", ev => { if (ev.target && ev.target.classList && ev.target.classList.contains("drawer")) flechaDrawer(); }, true);
 document.addEventListener("click", ev => { if (ev.target.closest && ev.target.closest("#drwBaja")){ const d = document.querySelector(".drawer"); if (d) d.scrollBy({ top: d.clientHeight * 0.8, behavior: "smooth" }); } });
 window.addEventListener("resize", () => flechaDrawer());
+/* Admin: dar de alta a mano un proceso pendiente desde el detalle (para cajas que quedaron salteadas) */
+function marcarHTML(c, p){
+  if (done(c, p.k)) return `<span class="when" title="Hecho con el proceso anterior">${esc(fmt(fechaProc(c, p.k)))}</span>`;
+  const puede = c.activa && S.canWrite && permite("editarCajas") && puedeProc(p.k) && !["calibrado","despacho"].includes(p.k) && !(p.etapa === "proceso" && !done(c, p.grupo.ini));
+  if (!puede) return `<span class="pend">Pendiente</span>`;
+  return `<span style="display:flex;gap:6px;align-items:center"><span class="pend">Pendiente</span>${p.resp ? `<select id="mk-${esc(p.k)}" aria-label="${esc(p.grupo ? p.grupo.respCol : "Responsable")}" style="max-width:130px"><option value="">${esc(p.grupo ? p.grupo.respCol : "Responsable")}…</option>${p.resp.map(r => `<option>${esc(r)}</option>`).join("")}</select>` : ""}<button class="btn x" data-marcar="${esc(c.codigo)}" data-k="${esc(p.k)}" title="Dar de alta hoy">Marcar hoy</button></span>`;
+}
+async function marcarManual(codigo, k){
+  const p = proc(k); let r = null;
+  if (p.resp){ const sel = document.getElementById("mk-" + k); r = sel && sel.value; if (!r){ toast(`Elegí ${esc((p.grupo ? p.grupo.respCol : "responsable").toLowerCase())} antes de marcar.`, null, true); if (sel) sel.focus(); return; } }
+  const prev = S.resp[k]; if (r) S.resp[k] = r;
+  try { await terminar(codigo, k); } finally { if (r){ if (prev === undefined) delete S.resp[k]; else S.resp[k] = prev; } }
+  renderDrawer();
+}
 function renderDrawer(){
   const host = $("#drawerHost");
   if (!S.drawer){ host.innerHTML = ""; return; }
@@ -2559,7 +2573,7 @@ function renderDrawer(){
     ${infoHTML(c, true)}
     ${(c.parciales||[]).length ? `<div class="infobox"><div class="ib-head">Despachos parciales${c.cantOriginal!=null?` · la caja tenía ${c.cantOriginal} u.`:""}</div>${c.parciales.map(pa => `<div class="ib-row"><span class="ib-c">${esc(fechaAR(pa.f))}${pa.remito?` · remito ${esc(pa.remito)}`:""} <small class="pat">${(pa.lineas||[]).map(l=>`${esc(l.color)} ${l.cant}`).join(", ")}</small></span><b>${pa.cant}</b></div>`).join("")}</div>` : ""}
     <div class="tl">${PROCESOS.flatMap(p=>GRUPOS[p.k]?[GRUPOS[p.k].L,GRUPOS[p.k].P]:p.k==="patillas"?[...(hecho(c,"patillas")?[p]:[]), ...PAT_SUBS]:[p]).filter(p=>aplica(p,c)).map(p=>{ const e = c.procesos && c.procesos[p.k]; const who = e && e.por ? (S.names[e.por]||"") : "";
-      return `<div><span>${esc(p.label||p.n)}${e&&e.f?`<small>${e.r?esc(e.r):""}${e.r&&who?" · ":""}${who?"por "+esc(who):""}</small>`:""}</span>${e&&e.f?`<span style="display:flex;gap:8px;align-items:center"><span class="when">${esc(fmt(e.f))}</span>${S.canWrite&&puedeProc(p.k)?`<button class="btn x" data-undo="${esc(c.codigo)}" data-k="${p.k}">Deshacer</button>`:""}</span>`:`<span class="pend">Pendiente</span>`}</div>`; }).join("")}</div>
+      return `<div><span>${esc(p.label||p.n)}${e&&e.f?`<small>${e.r?esc(e.r):""}${e.r&&who?" · ":""}${who?"por "+esc(who):""}</small>`:""}</span>${e&&e.f?`<span style="display:flex;gap:8px;align-items:center"><span class="when">${esc(fmt(e.f))}</span>${S.canWrite&&puedeProc(p.k)?`<button class="btn x" data-undo="${esc(c.codigo)}" data-k="${p.k}">Deshacer</button>`:""}</span>`:marcarHTML(c,p)}</div>`; }).join("")}</div>
     ${S.canWrite&&permite("cancelarCajas")?(c.activa?(S.confirmCancel?`<div class="confirm">¿Cancelar la caja ${esc(c.codigo)}? Sale de todas las listas.<div class="row"><button class="btn danger" id="cancelYes">Sí, cancelar</button><button class="btn" id="cancelNo">No</button></div></div>`:`<button class="btn danger" id="cancelAsk" style="align-self:start">Cancelar caja</button>`):`<button class="btn" id="reactivar" style="align-self:start">Volver a activar</button>`):""}
   <button type="button" class="drw-baja" id="drwBaja" hidden aria-label="Bajar para ver más"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>Ver procesos</button>
   </aside></div>`;
@@ -2719,6 +2733,7 @@ document.addEventListener("click", async ev => {
   if (t.dataset.etapa && !t.dataset.goto && GRUPOS[S.tab]){ S.etapas[S.tab] = t.dataset.etapa; S.shown = PAGE; S.sel.clear(); try{localStorage.setItem("cu.etapas",JSON.stringify(S.etapas));}catch(e){} render(); return; }
   if (t.dataset.fin){ const p = curProc(); return p && terminar(t.dataset.fin, p.k); }
   if (t.dataset.undo) return deshacer(t.dataset.undo, t.dataset.k);
+  if (t.dataset.marcar) return marcarManual(t.dataset.marcar, t.dataset.k);
   if (t.dataset.open){ S.drawer = t.dataset.open; S.confirmCancel = false; S.drawerDoc = null;
     if (!S.cajas.has(S.drawer) && S.db){ try { const s = await S.db.collection("cajas").doc(S.drawer).get(); if (s.exists) S.drawerDoc = s.data(); } catch(e){} }
     return renderDrawer(); }
