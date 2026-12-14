@@ -89,7 +89,8 @@ button.code{cursor:pointer} button.code:hover{color:var(--accent)}
 .t-foot{padding:0 14px 14px;display:flex}
 .t-foot button{flex:1;font:600 13.5px/1 var(--f-body);border:0;border-radius:8px;padding:11px;cursor:pointer;background:var(--accent);color:var(--accent-ink);transition:filter .12s}
 .t-foot button:hover{filter:brightness(1.1)}
-.t-foot{gap:6px}.t-foot button.t-sec{flex:0 1 auto;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);font-weight:500;font-size:12.5px;padding:11px 10px}
+.t-foot{gap:6px}
+.etapas.pat4 button small{font-size:10.5px;color:var(--faint);font-weight:500;margin-left:2px}.t-foot button.t-sec{flex:0 1 auto;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-2);font-weight:500;font-size:12.5px;padding:11px 10px}
 .t-foot button:disabled{opacity:.45;cursor:progress}
 /* Vista lista: una caja por fila */
 .grid.lista{grid-template-columns:1fr;gap:6px}
@@ -159,6 +160,8 @@ tbody tr:hover td{background:var(--surface-2)}
 .bulk .all span{font-weight:500;font-size:13px;color:var(--muted)}
 .bulk .btn.primary{padding:9px 16px}
 .etapas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.etapas.pat4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:560px){.etapas.pat4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .etapas button{display:flex;align-items:center;gap:9px;justify-content:center;flex-wrap:wrap;padding:10px;border:0;border-radius:9px;background:none;color:var(--muted);font:500 13.5px var(--f-body);cursor:pointer;min-width:0;text-align:center}
 .etapas button:hover{color:var(--ink)}
 .etapas button .paso{font:600 11px/1 var(--f-mono);width:20px;height:20px;border-radius:50%;border:1px solid var(--line-2);display:inline-flex;align-items:center;justify-content:center;flex:none}
@@ -676,6 +679,7 @@ const S = { tab: "produccion", esAdmin: false, seg: { modo: "activas", desde: ""
 Object.defineProperty(S, "carrito", { get(){ return S.carritos[S.linea]; }, set(v){ S.carritos[S.linea] = v; } });
 try { const l = localStorage.getItem("cu.linea"); if (l === "sol" || l === "receta") S.linea = l; } catch(e) {}
 S.etapas = {ensamblado:"lista", torno:"lista"};
+S.patSub = "patSep"; try { const v = localStorage.getItem("cu.patsub"); if (["patSep","patCut","patTam","patGrab"].includes(v)) S.patSub = v; } catch(e) {}
 S.pz = new Map(); S.pzMeta = {}; S.pzv = { tipo: "frentes", q: "", filtro: "todos", busy: null, res: null };
 try { const t = localStorage.getItem("cu.pz"); if (t === "patillas" || t === "frentes") S.pzv.tipo = t; } catch(e) {} S.vista = "grilla";
 try { const f = localStorage.getItem("cu.fmt"); if (f) S.printFmt = f; } catch(e) {}
@@ -689,14 +693,26 @@ const today = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.
 const fmt = iso => { if (!iso || iso === "?") return "✓"; const [y,m,d] = iso.split("-"); return d+"/"+m+(y !== String(new Date().getFullYear()) ? "/"+y.slice(2) : ""); };
 const dias = c => { if (!c.pedido) return null; const ms = new Date(today()+"T00:00") - new Date(c.pedido+"T00:00"); return Math.round(ms/86400000); };
 const norm = s => String(s||"").trim().toUpperCase().replace(/\s+/g,"");
-const done = (c,k) => { if (GRUPOS[k]) k = GRUPOS[k].fin; return !!(c.procesos && c.procesos[k] && c.procesos[k].f); };
+/* Patillas: 4 procesos en paralelo. La caja tiene "Patillas" cuando tiene Separado y Cutter (Tampo y Grabado no frenan nada).
+   Cajas viejas con "patillas" marcado directo cuentan como hechas en los 4. */
+const PAT_SUBS = [{k:"patSep",n:"Separado"},{k:"patCut",n:"Cutter"},{k:"patTam",n:"Tampo"},{k:"patGrab",n:"Grabado"}].map(x => ({...x, sub:"patillas", titulo:"Patillas", n:`Patillas · ${x.n}`, corto:x.n, label:`Patillas · ${x.n}`, lineas:["receta","sol"]}));
+const PAT_KS = PAT_SUBS.map(x => x.k), PAT_REQ = ["patSep","patCut"];
+const hecho = (c,k) => !!(c.procesos && c.procesos[k] && c.procesos[k].f);
+const done = (c,k) => { if (GRUPOS[k]) k = GRUPOS[k].fin;
+  if (k === "patillas") return hecho(c,"patillas") || PAT_REQ.every(x => hecho(c,x));
+  if (PAT_KS.includes(k)) return hecho(c,k) || hecho(c,"patillas");
+  return hecho(c,k); };
+const fechaProc = (c,k) => { if (GRUPOS[k]) k = GRUPOS[k].fin;
+  if (k === "patillas" && !hecho(c,"patillas")) return PAT_REQ.map(x => c.procesos[x].f).sort().pop();
+  if (PAT_KS.includes(k) && !hecho(c,k)) return c.procesos.patillas.f;
+  return c.procesos[k].f; };
 const lineaDe = c => /^S/i.test(String(c.codigo||"")) ? "sol" : "receta";
 const enLinea = c => lineaDe(c) === S.linea;
 const tabsLinea = () => PROCESOS.filter(p => p.lineas.includes(S.linea));
 const SOL_REQ = ["frentes","patillas","calibrado","laser","tornoEnt","ensRec"];
 const aplica = (p,c) => (!p.lineas || p.lineas.includes(lineaDe(c))) && (!p.aplica || p.aplica(c));
-const proc = k => STAGES[k] || PROCESOS.find(p => p.k === k);
-const curProc = () => { const g = GRUPOS[S.tab]; if (g){ const e = S.etapas[g.tab]; return e === "terminadas" ? null : e === "proceso" ? g.P : g.L; } return proc(S.tab); };
+const proc = k => STAGES[k] || PAT_SUBS.find(p => p.k === k) || PROCESOS.find(p => p.k === k);
+const curProc = () => { if (S.tab === "patillas") return proc(S.patSub); const g = GRUPOS[S.tab]; if (g){ const e = S.etapas[g.tab]; return e === "terminadas" ? null : e === "proceso" ? g.P : g.L; } return proc(S.tab); };
 const estado = (g,c) => done(c,g.fin) ? "terminada" : done(c,g.ini) ? "proceso" : !g.req(c) ? "lista" : null;
 
 function bloqueo(p,c){
@@ -758,7 +774,7 @@ function stepsHTML(c, current){
     const g = GRUPOS[p.k];
     if (g && c.procesos && c.procesos[g.fin] && c.procesos[g.fin].no) return `<span class="st anul" title="Torno anulado: no necesita torno">${esc(p.corto)} ✕</span>`;
     if (g){ const e = estado(g,c); return `<span class="st ${e==="terminada"?"d":e==="proceso"?"p":""}" title="${esc(g.n)}: ${e==="terminada"?"terminado":e==="proceso"?"en proceso":e==="lista"?esc(g.lista.toLowerCase()):"todavía no"}">${esc(p.corto)}${e==="proceso"?" ·":""}</span>`; }
-    return `<span class="st ${done(c,p.k)?"d":""}" title="${esc(p.n)}${done(c,p.k)?": "+fmt(c.procesos[p.k].f):""}">${esc(p.corto)}</span>`; }).join("")}</div>`;
+    return `<span class="st ${done(c,p.k)?"d":""}" title="${esc(p.n)}${done(c,p.k)?": "+fmt(fechaProc(c,p.k)):""}${p.k==="patillas"&&!done(c,p.k)?esc(" · "+PAT_SUBS.filter(x=>hecho(c,x.k)).map(x=>x.corto).join(", ")):""}">${esc(p.corto)}</span>`; }).join("")}</div>`;
 }
 function distClase(c){ const k = String(c.cliente || String(c.codigo||"").slice(0,2)).toUpperCase().replace(/^S/,"0"); return ["00","01","02","03"].includes(k) ? "dist-" + k : ""; }
 function ticket(c, p){
@@ -843,8 +859,8 @@ function renderProceso(p){
   else if (p.k === "despacho") body = renderDist(list, q);
   else body = bar + `<div class="grid ${S.vista==="lista"?"lista":""}">${shown.map(c=>ticket(c,p)).join("")}</div>` +
     (list.length > shown.length ? `<div class="more"><button class="btn" id="more">Ver ${Math.min(PAGE,list.length-shown.length)} más (quedan ${list.length-shown.length})</button></div>` : "");
-  return `<div class="head"><div><h2>${esc(p.n)}</h2><p>${S.loaded?`${all.length} ${p.etapa==="lista"?esc(p.grupo.lista.toLowerCase().replace("lista","listas")):p.etapa==="proceso"?"en proceso":"pendientes"}${q?` · ${list.length} coinciden con “${esc(q)}”`:""}`:""}${p.nota?` · ${esc(p.nota)}`:""}</p></div>${p.k==="despacho"?"":vistasHTML()}</div>
-    ${p.grupo?etapasHTML(p.grupo):""}
+  return `<div class="head"><div><h2>${esc(p.titulo||p.n)}</h2><p>${S.loaded?`${all.length} ${p.etapa==="lista"?esc(p.grupo.lista.toLowerCase().replace("lista","listas")):p.etapa==="proceso"?"en proceso":"pendientes"}${q?` · ${list.length} coinciden con “${esc(q)}”`:""}`:""}${p.nota?` · ${esc(p.nota)}`:""}</p></div>${p.k==="despacho"?"":vistasHTML()}</div>
+    ${p.grupo?etapasHTML(p.grupo):""}${p.sub?patSubsHTML():""}
     <div class="scan">
       <div class="field"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Filtrar por código, pedido, modelo o cliente" value="${esc(S.q)}" aria-label="Filtrar cajas"></div>
@@ -859,7 +875,7 @@ function notFound(q, p){
   const c = S.cajas.get(q);
   if (c){
     if (!c.activa) return `<div class="empty"><b>${esc(q)} ya no está activa</b>${c.cancelada?"Fue cancelada.":"Ya se despachó."} <button class="btn" data-open="${esc(q)}">Ver detalle</button></div>`;
-    if (done(c,p.k)) return `<div class="empty"><b>${esc(q)} ya terminó ${esc(p.n)}</b>El ${esc(fmt(c.procesos[p.k].f))}. <button class="btn" data-open="${esc(q)}">Ver detalle</button></div>`;
+    if (done(c,p.k)) return `<div class="empty"><b>${esc(q)} ya terminó ${esc(p.n)}</b>El ${esc(fmt(fechaProc(c,p.k)))}. <button class="btn" data-open="${esc(q)}">Ver detalle</button></div>`;
     if (!aplica(p,c)) return `<div class="empty"><b>${esc(q)} no pasa por ${esc(p.n)}</b>${esc(p.nota||"")}</div>`;
     const b = bloqueo(p,c);
     if (b === "vuelta") return `<div class="empty"><b>${esc(q)} ya terminó ensamblado</b>Solo queda en Despacho. <button class="btn" data-goto="despacho">Ir a Despacho</button></div>`;
@@ -872,6 +888,10 @@ function notFound(q, p){
 function vistasHTML(){
   const ico = { grilla:`<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>`, lista:`<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="2.5" width="12" height="3" rx="1"/><rect x="2" y="6.5" width="12" height="3" rx="1"/><rect x="2" y="10.5" width="12" height="3" rx="1"/></svg>` };
   return `<div class="views" role="group" aria-label="Vista">${["grilla","lista"].map(v=>`<button data-vista="${v}" class="${S.vista===v?"on":""}" aria-pressed="${S.vista===v}">${ico[v]}${v==="grilla"?"Grilla":"Lista"}</button>`).join("")}</div>`;
+}
+function patSubsHTML(){
+  return `<div class="etapas pat4" role="tablist">${PAT_SUBS.map(x => `<button role="tab" data-patsub="${x.k}" aria-selected="${S.patSub===x.k}" class="${S.patSub===x.k?"on":""}">${esc(x.corto)}${PAT_REQ.includes(x.k)?"":` <small>opcional</small>`}<span class="n">${S.loaded ? pendientes(x).length : "·"}</span></button>`).join("")}</div>
+    <p class="hint" style="margin:-4px 0 10px">Las cajas aparecen a la vez en los cuatro. Para ensamblar y despachar alcanza con <b>Separado</b> y <b>Cutter</b>; Tampo y Grabado no frenan la caja.</p>`;
 }
 function etapasHTML(g){
   const n = { lista: S.loaded ? pendientes(g.L).length : "·", proceso: S.loaded ? pendientes(g.P).length : "·", terminadas: "" };
@@ -935,7 +955,7 @@ async function cargarSegDesp(force){
   G.loading = false; if (S.tab === "seguimiento") render(true);
 }
 function celdasProc(c){
-  return tabsLinea().map(p=>GRUPOS[p.k]&&aplica(p,c)?(()=>{const g=GRUPOS[p.k]; const e=estado(g,c); if (c.procesos && c.procesos[g.fin] && c.procesos[g.fin].no) return `<td class="anul">Torno anulado</td>`; return e==="terminada"||(done(c,g.fin))?`<td class="y">${esc(fmt(c.procesos[g.fin].f))}</td>`:e==="proceso"?`<td class="pp">En proc.</td>`:e==="lista"?`<td class="ls">Lista</td>`:`<td class="n">—</td>`;})():!aplica(p,c)?`<td class="na">·</td>`:done(c,p.k)?`<td class="y">${esc(fmt(c.procesos[p.k].f))}</td>`:`<td class="n">—</td>`).join("");
+  return tabsLinea().map(p=>GRUPOS[p.k]&&aplica(p,c)?(()=>{const g=GRUPOS[p.k]; const e=estado(g,c); if (c.procesos && c.procesos[g.fin] && c.procesos[g.fin].no) return `<td class="anul">Torno anulado</td>`; return e==="terminada"||(done(c,g.fin))?`<td class="y">${esc(fmt(c.procesos[g.fin].f))}</td>`:e==="proceso"?`<td class="pp">En proc.</td>`:e==="lista"?`<td class="ls">Lista</td>`:`<td class="n">—</td>`;})():!aplica(p,c)?`<td class="na">·</td>`:done(c,p.k)?`<td class="y">${esc(fmt(fechaProc(c,p.k)))}</td>`:p.k==="patillas"&&PAT_KS.some(x=>hecho(c,x))?`<td class="pp" title="${esc(PAT_SUBS.filter(x=>hecho(c,x.k)).map(x=>x.corto).join(", "))}">${PAT_REQ.filter(x=>hecho(c,x)).length}/2</td>`:`<td class="n">—</td>`).join("");
 }
 function renderSeguimiento(){
   const q = norm(S.q); const G = S.seg; const desp = S.esAdmin && G.modo === "despachadas";
@@ -2107,9 +2127,9 @@ const editaProd = () => S.esAdmin || (!!PERM && S.canWrite);
 const prodVista = () => { const P = S.prod; if (!P.vistaOk){ P.vistaOk = true; P.min = new Set(); P.comp = false; try { P.min = new Set(JSON.parse(localStorage.getItem("cu.prodMin") || "[]")); P.comp = localStorage.getItem("cu.prodComp") === "1"; } catch(e){} } return P; };
 const prodGuardarVista = () => { const P = S.prod; try { localStorage.setItem("cu.prodMin", JSON.stringify([...P.min])); localStorage.setItem("cu.prodComp", P.comp ? "1" : "0"); } catch(e){} };
 /* Filas de la hoja que dan de alta un proceso de la caja al tildarla */
-const PROD_PASO = { sepFre: "frentes", patGrab: "patillas", lisLen: "lentillas", ensEnv: "ensEnv" };
+const PROD_PASO = { sepFre: "frentes", sepPat: "patSep", patSep: "patSep", tampo: "patTam", patCut: "patCut", patGrab: "patGrab", lisLen: "lentillas", ensEnv: "ensEnv" };
 /* Filas que solo marcan cumplido pero ofrecen las cajas que todavía no terminaron ese proceso */
-const PROD_PEND = { sepPat: "patillas", patSep: "patillas", tampo: "patillas", patCut: "patillas" };
+const PROD_PEND = {};
 const PROD_RESP = { ensEnv: { n: "Ensamblador", ops: ENSAMB } };
 const prodConCajas = f => f !== "desp";
 const prodCaja = it => it.caja ? S.cajas.get(it.caja) : null;
@@ -2118,7 +2138,7 @@ const prodUnid = it => { const c = prodCaja(it); return Number(c ? c.cantidad : 
 function prodHechoDe(it){
   const k = it.caja && PROD_PASO[it.fila];
   if (k){ const c = prodCaja(it); if (!c){ const h = S.prod.hechos.get(it.id); return h || { f: null, fuera: true }; }
-    const e = c.procesos && c.procesos[k]; if (e && e.f) return { f: e.f === "?" ? null : e.f, por: e.por, at: e.at, r: e.r }; return null; }
+    if (!done(c, k)) return null; const e = (c.procesos && c.procesos[k] && c.procesos[k].f) ? c.procesos[k] : (c.procesos && c.procesos.patillas) || {}; return { f: e.f === "?" ? null : e.f, por: e.por, at: e.at, r: e.r }; }
   return S.prod.hechos.get(it.id) || null;
 }
 const horaDe = at => { if (!at) return ""; const d = new Date(at); return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
@@ -2538,7 +2558,7 @@ function renderDrawer(){
     ${!c.activa?`<div class="st ${c.cancelada?"":"d"}" style="align-self:start">${c.cancelada?"Cancelada":"Despachada"}</div>`:""}
     ${infoHTML(c, true)}
     ${(c.parciales||[]).length ? `<div class="infobox"><div class="ib-head">Despachos parciales${c.cantOriginal!=null?` · la caja tenía ${c.cantOriginal} u.`:""}</div>${c.parciales.map(pa => `<div class="ib-row"><span class="ib-c">${esc(fechaAR(pa.f))}${pa.remito?` · remito ${esc(pa.remito)}`:""} <small class="pat">${(pa.lineas||[]).map(l=>`${esc(l.color)} ${l.cant}`).join(", ")}</small></span><b>${pa.cant}</b></div>`).join("")}</div>` : ""}
-    <div class="tl">${PROCESOS.flatMap(p=>GRUPOS[p.k]?[GRUPOS[p.k].L,GRUPOS[p.k].P]:[p]).filter(p=>aplica(p,c)).map(p=>{ const e = c.procesos && c.procesos[p.k]; const who = e && e.por ? (S.names[e.por]||"") : "";
+    <div class="tl">${PROCESOS.flatMap(p=>GRUPOS[p.k]?[GRUPOS[p.k].L,GRUPOS[p.k].P]:p.k==="patillas"?[...(hecho(c,"patillas")?[p]:[]), ...PAT_SUBS]:[p]).filter(p=>aplica(p,c)).map(p=>{ const e = c.procesos && c.procesos[p.k]; const who = e && e.por ? (S.names[e.por]||"") : "";
       return `<div><span>${esc(p.label||p.n)}${e&&e.f?`<small>${e.r?esc(e.r):""}${e.r&&who?" · ":""}${who?"por "+esc(who):""}</small>`:""}</span>${e&&e.f?`<span style="display:flex;gap:8px;align-items:center"><span class="when">${esc(fmt(e.f))}</span>${S.canWrite&&puedeProc(p.k)?`<button class="btn x" data-undo="${esc(c.codigo)}" data-k="${p.k}">Deshacer</button>`:""}</span>`:`<span class="pend">Pendiente</span>`}</div>`; }).join("")}</div>
     ${S.canWrite&&permite("cancelarCajas")?(c.activa?(S.confirmCancel?`<div class="confirm">¿Cancelar la caja ${esc(c.codigo)}? Sale de todas las listas.<div class="row"><button class="btn danger" id="cancelYes">Sí, cancelar</button><button class="btn" id="cancelNo">No</button></div></div>`:`<button class="btn danger" id="cancelAsk" style="align-self:start">Cancelar caja</button>`):`<button class="btn" id="reactivar" style="align-self:start">Volver a activar</button>`):""}
   <button type="button" class="drw-baja" id="drwBaja" hidden aria-label="Bajar para ver más"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>Ver procesos</button>
@@ -2695,6 +2715,7 @@ document.addEventListener("click", async ev => {
   if (t.id === "sinTornoSel"){ return sinTorno([...S.sel]); }
   if (t.id === "finSel"){ const p = curProc(); return p && terminarVarias(p.k); }
   if (t.dataset.tab){ S.tab = t.dataset.tab; S.shown = PAGE; S.q = ""; S.sel.clear(); try{localStorage.setItem("cu.tab",S.tab);}catch(e){} try{history.replaceState(null,"","#"+S.tab);}catch(e){} render(); return; }
+  if (t.dataset.patsub){ S.patSub = t.dataset.patsub; S.shown = PAGE; S.sel.clear(); try{localStorage.setItem("cu.patsub",S.patSub);}catch(e){} render(); return; }
   if (t.dataset.etapa && !t.dataset.goto && GRUPOS[S.tab]){ S.etapas[S.tab] = t.dataset.etapa; S.shown = PAGE; S.sel.clear(); try{localStorage.setItem("cu.etapas",JSON.stringify(S.etapas));}catch(e){} render(); return; }
   if (t.dataset.fin){ const p = curProc(); return p && terminar(t.dataset.fin, p.k); }
   if (t.dataset.undo) return deshacer(t.dataset.undo, t.dataset.k);

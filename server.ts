@@ -21,7 +21,7 @@ type Rol = {
 };
 // Base común: Producción semanal + procesos normales de las dos líneas + Seguimiento
 const BASE_PESTANAS = ["produccion", "frentes", "patillas", "laser", "torno", "lentillas", "seguimiento"];
-const BASE_PROCESOS = ["frentes", "patillas", "laser", "tornoEnv", "tornoEnt", "lentillas"];
+const BASE_PROCESOS = ["frentes", "patillas", "patSep", "patCut", "patTam", "patGrab", "laser", "tornoEnv", "tornoEnt", "lentillas"];
 const BASE_COLECCIONES = ["cajas", "registros", "produccion", "prodHecho", "prodAtraso"];
 const CAMPOS_DESPACHO = ["activa", "fDesp", "parciales", "colOriginal", "cantOriginal", "colores", "cantidad", "fDespParcial"];
 const ROLES: Record<string, Rol> = {
