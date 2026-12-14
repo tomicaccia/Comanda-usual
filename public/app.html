@@ -633,11 +633,11 @@ const ENS_REQ = ["frentes","patillas","lentillas"];
 const GRUPOS = {
   torno: { tab:"torno", n:"Torno", lineas:["receta","sol"], ini:"tornoEnv", fin:"tornoEnt", sust:"torno", lista:"Lista para torno", resp:TORNO, respCol:"Torno", respVerbo:"En",
     botonIni:"Enviar a torno", botonFin:"Marcar entregada",
-    req: () => null, reqTxt:"",
+    req: c => done(c,"frentes") ? null : "frentes", reqTxt:"Para ir a torno la caja tiene que tener Frentes (separado).",
     accionIni:"se envió a torno", accionFin:"volvió de torno",
     hintLista:"Elegí a dónde va (Torno Ext-1-, Ivan…) y tocá “Enviar a torno”. La caja pasa a En proceso.",
     hintProc:"Cuando la caja vuelve del torno, tocá “Marcar entregada”.",
-    vaciaLista:"Las cajas nuevas aparecen acá apenas se cargan.",
+    vaciaLista:"Las cajas aparecen acá cuando se terminan en Frentes.",
     termSub:"que ya volvieron de torno", termVacia:"Cuando marques una caja como entregada, aparece acá." },
   ensamblado: { tab:"ensamblado", n:"Ensamblado", lineas:["receta","sol"], ini:"ensEnv", fin:"ensRec", sust:"ensamblado", lista:"Lista para ensamblar", resp:ENSAMB, respCol:"Ensamblador", respVerbo:"Ensambla",
     req: c => (lineaDe(c) === "sol" ? ["frentes","patillas"] : ENS_REQ).find(k=>!done(c,k)) || null, reqTxt:"Para ensamblar necesita Frentes y Patillas (y Lentillas en receta).",
