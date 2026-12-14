@@ -2092,8 +2092,8 @@ function renderPiezas(){
 /* ---------- Producción semanal (objetivos por sector y día) ---------- */
 const PROD_FILAS = [
   { id: "sepFre", g: "Separado", n: "Frentes" }, { id: "sepPat", g: "Separado", n: "Patillas" },
-  { id: "patSep", g: "Patillas", n: "Separado" }, { id: "tampo", g: "Patillas", n: "Tampo" }, { id: "patCut", g: "Patillas", n: "Cutter" }, { id: "patGrab", g: "Patillas", n: "Grabado" },
-  { id: "lisLen", g: "Listo para salir", n: "Lentillas" }, { id: "lisPat", g: "Listo para salir", n: "Patillas" },
+  { id: "patSep", g: "Patillas", n: "Separado" }, { id: "tampo", g: "Patillas", n: "Tampo" }, { id: "patCut", g: "Patillas", n: "Cutter" },
+  { id: "lisLen", g: "Listo para salir", n: "Lentillas" }, { id: "lisPat", g: "Listo para salir", n: "Patillas" }, { id: "patGrab", g: "Listo para salir", n: "Grabado" },
   { id: "ensEnv", g: "Ensambladores", n: "Enviado" },
   { id: "desp", g: "Despachos", n: "" },
 ];
@@ -2191,7 +2191,7 @@ function prodPicker(){
   const vis = L.slice(0, 150);
   return `<div class="pk-bg"><div class="pk" role="dialog" aria-label="Elegir cajas">
     <div class="pk-h"><div><b>Elegir cajas</b><small>${esc(f.g)}${f.n ? " · " + esc(f.n) : ""} · ${esc(dn)} ${esc(ddmm(sumarDias(P.lunes, K.dia)))}</small></div><button class="btn" data-prodpkcancel="1">Cerrar</button></div>
-    <p class="pk-hint">${ya.size ? (ya.size === 1 ? "No aparece la caja que ya está" : `No aparecen las ${ya.size} cajas que ya están`) + " en esta fila esta semana (cada caja va en un solo día). " : ""}${k ? `Aparecen las cajas que todavía no tienen <b>${esc((STAGES[k] && STAGES[k].label) || proc(k).n)}</b>. Al tildarlas en la hoja se da de alta ese proceso en la caja.` : `${PROD_PEND[K.fila] ? "Aparecen las cajas que todavía no terminaron Patillas. " : ""}Esta fila no cambia nada en la caja: al tildarla solo queda marcada como cumplida.${K.fila !== "patGrab" && PROD_PEND[K.fila] ? " El proceso Patillas se da de alta en Patillas › Grabado." : ""}`}</p>
+    <p class="pk-hint">${ya.size ? (ya.size === 1 ? "No aparece la caja que ya está" : `No aparecen las ${ya.size} cajas que ya están`) + " en esta fila esta semana (cada caja va en un solo día). " : ""}${k ? `Aparecen las cajas que todavía no tienen <b>${esc((STAGES[k] && STAGES[k].label) || proc(k).n)}</b>. Al tildarlas en la hoja se da de alta ese proceso en la caja.` : `${PROD_PEND[K.fila] ? "Aparecen las cajas que todavía no terminaron Patillas. " : ""}Esta fila no cambia nada en la caja: al tildarla solo queda marcada como cumplida.${K.fila !== "patGrab" && PROD_PEND[K.fila] ? " El proceso Patillas se da de alta en Listo para salir › Grabado." : ""}`}</p>
     <div class="pk-tools"><input type="search" id="pkQ" value="${esc(K.q)}" placeholder="Buscar caja, modelo o cliente" aria-label="Buscar caja">
       <span class="views">${[["todas","Todas"],["receta","Receta"],["sol","Sol"]].map(([v,n]) => `<button data-prodpklin="${v}" class="${K.lin===v?"on":""}">${n}</button>`).join("")}</span></div>
     ${rs ? `<label class="pk-r">${esc(rs.n)} <select id="pkR"><option value="">Elegir después</option>${rs.ops.map(o => `<option ${K.r === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>` : ""}
