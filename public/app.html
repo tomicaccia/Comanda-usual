@@ -2410,8 +2410,12 @@ function renderPagos(){
       <div class="kpi"><span>Total a pagar</span><b>${pesos(T.tot)}</b><small>${pesos(T.red)} redondeado</small></div>
     </div>
     <div class="tablewrap pagos"><table><thead><tr><th>Ensamblador</th><th class="r">Armazones receta</th><th class="r">Importe receta</th><th class="r">Armazones sol</th><th class="r">Importe sol</th><th class="r">Total</th><th class="r">Redondeo</th></tr></thead><tbody>
-      ${(verTodos ? filas : conMov).map(f => `<tr class="${f.tot ? "" : "cero"}"><td><b>${esc(f.n)}</b>${f.cajasR+f.cajasS ? `<small> · ${f.cajasR+f.cajasS} caja${f.cajasR+f.cajasS===1?"":"s"}</small>` : ""}</td>
-        <td class="r">${f.receta || "—"}</td><td class="r">${f.receta ? pesos(f.impR) : "—"}</td><td class="r">${f.sol || "—"}</td><td class="r">${f.sol ? pesos(f.impS) : "—"}</td><td class="r ttl">${pesos(f.tot)}</td><td class="r red">${pesos(f.red)}</td></tr>`).join("") || `<tr><td colspan="7" class="dempty">Nadie terminó cajas en este período.</td></tr>`}
+      ${(verTodos ? filas : conMov).map(f => { const ab = P.abiertos && P.abiertos.has(f.n); const cajas = ab ? P.rows.filter(r => (r.r || "Sin asignar") === f.n).sort((a,b) => (a.f||"").localeCompare(b.f||"") || String(a.caja).localeCompare(String(b.caja))) : [];
+        return `<tr class="${f.tot ? "" : "cero"}"><td><b>${esc(f.n)}</b>${f.cajasR+f.cajasS ? `<small> · ${f.cajasR+f.cajasS} caja${f.cajasR+f.cajasS===1?"":"s"}</small> <button class="link" data-pever="${esc(f.n)}" aria-expanded="${ab}">${ab ? "Ocultar cajas" : "Ver cajas"}</button>` : ""}</td>
+        <td class="r">${f.receta || "—"}</td><td class="r">${f.receta ? pesos(f.impR) : "—"}</td><td class="r">${f.sol || "—"}</td><td class="r">${f.sol ? pesos(f.impS) : "—"}</td><td class="r ttl">${pesos(f.tot)}</td><td class="r red">${pesos(f.red)}</td></tr>
+        ${ab ? `<tr class="pt-det"><td colspan="7"><table class="pt-cajas"><thead><tr><th>Caja</th><th>Terminada</th><th>Línea</th><th>Modelo</th><th class="r">Armazones</th><th class="r">Total</th></tr></thead><tbody>
+          ${cajas.map(r => { const sol = (r.linea || "receta") === "sol"; const n = Number(r.cant)||0; return `<tr><td><button class="code" style="font-size:12.5px" data-open="${esc(r.caja)}">${esc(r.caja)}</button></td><td>${esc(fechaAR(r.f))}</td><td>${sol ? "Sol" : "Receta"}</td><td>${esc(r.modelo || "—")}</td><td class="r">${n}</td><td class="r">${pesos(n * (sol ? pr.sol : pr.receta))}</td></tr>`; }).join("")}
+          </tbody></table></td></tr>` : ""}`; }).join("") || `<tr><td colspan="7" class="dempty">Nadie terminó cajas en este período.</td></tr>`}
       <tr class="ptot"><td>Total</td><td class="r">${T.receta}</td><td class="r">${pesos(T.receta*pr.receta)}</td><td class="r">${T.sol}</td><td class="r">${pesos(T.sol*pr.sol)}</td><td class="r">${pesos(T.tot)}</td><td class="r">${pesos(T.red)}</td></tr>
     </tbody></table></div>
     <div class="row" style="gap:10px;align-items:center"><label class="pick"><input type="checkbox" id="pagoTodos" ${verTodos?"checked":""}><span class="hint" style="margin:0">Mostrar también ensambladores sin cajas en el período</span></label>
@@ -2750,6 +2754,7 @@ document.addEventListener("click", async ev => {
   if (t.id === "impGo") return crearPedido();
   if (t.dataset.insmov) return moverInsumo(t.dataset.insid, t.dataset.insmov);
   if (t.dataset.pagor){ [S.pago.desde, S.pago.hasta] = rangoRapido(t.dataset.pagor); render(); return; }
+  if (t.dataset.pever){ const P = S.pago; P.abiertos = P.abiertos || new Set(); if (P.abiertos.has(t.dataset.pever)) P.abiertos.delete(t.dataset.pever); else P.abiertos.add(t.dataset.pever); render(true); return; }
   if (t.dataset.ptver){ const P = S.pagoT; P.abiertos = P.abiertos || new Set(); if (P.abiertos.has(t.dataset.ptver)) P.abiertos.delete(t.dataset.ptver); else P.abiertos.add(t.dataset.ptver); render(true); return; }
   if (t.dataset.pagotr){ [S.pagoT.desde, S.pagoT.hasta] = rangoRapido(t.dataset.pagotr); render(); return; }
   if (t.id === "pagoXlsx") return descargarPagos();
