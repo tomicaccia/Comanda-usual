@@ -408,6 +408,23 @@ table.prod.comp .pchip.pcaja .pc-k{font-size:10.5px;word-break:normal;white-spac
 table.prod.comp .pchip .pc-ad .link{display:none}
 table.prod.comp td.pc{padding:4px}
 table.prod.comp .padd{padding:1px}
+.psec{border:1px solid var(--line-2);border-radius:8px;background:var(--surface);margin-bottom:5px;padding:4px 6px}
+.psec.ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 8%,var(--surface))}
+.psec.late{border-color:color-mix(in srgb,var(--late) 60%,var(--line))}
+.psec-h{display:flex;align-items:center;gap:4px}
+.psec-t{flex:1;display:flex;align-items:center;gap:6px;background:none;border:0;padding:2px 0;color:var(--ink);font:inherit;cursor:pointer;text-align:left;min-width:0}
+.psec-fl{color:var(--muted);font-size:11px;width:10px}
+.psec .pc-m{font-weight:700}.psec .pc-c{margin-left:auto;font-variant-numeric:tabular-nums}
+.psec-n{font:600 11px var(--f-mono);color:var(--muted);padding:1px 5px;border-radius:5px;background:var(--surface-2)}
+.psec.ok .psec-n{color:var(--ok)}.psec.late .psec-n{color:var(--late)}
+.psec>.pc-ad{display:flex;gap:8px;justify-content:flex-end;margin-top:2px}.psec>.pc-ad .link{padding:0;font-size:11.5px}.psec .psec-del{color:var(--late)}
+.psec-b{margin-top:4px;border-top:1px dashed var(--line-2);padding-top:4px}
+.pchip.ensec{padding:2px 4px;margin-bottom:2px;flex-wrap:wrap;align-items:center;gap:2px 4px}
+.pchip.ensec .pc-chk{flex:1 1 0;min-width:0}
+.pchip.ensec .pc-w,.pchip.ensec .pc-bl{display:none}
+.pchip.ensec .pc-k{font-size:10.5px;line-height:1.25;word-break:break-all;white-space:normal}
+.pchip.ensec .pc-c{margin-left:auto;font-size:11.5px;font-variant-numeric:tabular-nums}
+.pchip.ensec .pc-ad .link{display:none}
 .padd2{display:flex;gap:4px}.padd2 .padd{font-size:11px;padding:4px 2px}
 .pchip.pcaja .pc-k{font:600 11.5px var(--f-mono);word-break:break-all}
 .pchip.pcaja.ok .pc-k{color:var(--ok)}.pchip.pcaja.late .pc-k{color:var(--late)}
@@ -2143,6 +2160,9 @@ function prodHechoDe(it){
     if (!done(c, k)) return null; const e = (c.procesos && c.procesos[k] && c.procesos[k].f) ? c.procesos[k] : (c.procesos && c.procesos.patillas) || {}; return { f: e.f === "?" ? null : e.f, por: e.por, at: e.at, r: e.r }; }
   return S.prod.hechos.get(it.id) || null;
 }
+const nmod = x => { const t = String(x ?? "").trim().toUpperCase(); return /^\d+$/.test(t) ? String(parseInt(t, 10)) : t; };
+/* Un objetivo "modelo + cantidad" que tiene cajas del mismo modelo en la misma celda es solo el título de la sección: no se cuenta dos veces */
+const prodCuenta = (it, items) => it.caja || !items.some(b => b.caja && b.fila === it.fila && b.dia === it.dia && nmod(b.modelo) === nmod(it.modelo));
 const horaDe = at => { if (!at) return ""; const d = new Date(at); return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0"); };
 function prodCandidatas(fila){
   const k = PROD_PASO[fila], pend = PROD_PEND[fila];
@@ -2163,18 +2183,18 @@ function asegurarProd(){
   ];
 }
 function nombreDe(uid){ if (!uid) return ""; if (S.names[uid] == null && S.user && S.user.profiles){ S.names[uid] = ""; S.user.profiles([uid]).then(ps => { S.names[uid] = (ps[uid] && ps[uid].name) || ""; if (S.tab === "produccion") render(true); }).catch(() => {}); } return S.names[uid] || ""; }
-function prodChipCaja(it, diaIso){
+function prodChipCaja(it, diaIso, enSec){
   const P = S.prod; const hoy = today(); const k = PROD_PASO[it.fila]; const c = prodCaja(it); const h = prodHechoDe(it);
   const est = h ? "ok" : diaIso < hoy ? "late" : diaIso === hoy ? "hoy" : "";
   const quien = h && h.por ? nombreDe(h.por) : "";
   const bl = !h && k && c ? bloqueo(proc(k), c) : null;
   const rs = !h && PROD_RESP[it.fila];
   const puedeDes = h && !k && S.canWrite && (editaProd() || h.por === S.uid);
-  const dis = !S.canWrite || (h && (k || !puedeDes)) || (!h && k && (!c || bl));
-  const tit = h ? (h.fuera ? "La caja ya se despachó" : `Cumplido${quien ? " por " + quien : ""}${h.f ? " el " + fechaAR(h.f) : ""}`) : bl ? faltaTxt(bl) : k ? "Tildala para dar de alta el proceso en la caja" : "Pendiente";
-  return `<div class="pchip pcaja ${est}" title="${esc(tit)}">
-    <label class="pc-chk"><input type="checkbox" data-prodok="${esc(it.id)}" ${h ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${k ? "Dar de alta" : "Marcar cumplida"} la caja ${esc(it.caja)}"><span class="pc-k">${esc(it.caja)}</span></label>
-    <small class="pc-n">Mod. <b>${esc(c ? c.modelo : it.modelo || "")}</b> · ${nfmt(prodUnid(it))} u.${it.nota ? " · " + esc(it.nota) : ""}</small>
+  const dis = !S.canWrite || (h && h.fuera) || (h && !k && !puedeDes) || (!h && k && (!c || bl));
+  const tit = h ? (h.fuera ? "La caja ya se despachó" : `Cumplido${quien ? " por " + quien : ""}${h.f ? " el " + fechaAR(h.f) : ""}${k ? " · destildala para deshacer" : ""}`) : bl ? faltaTxt(bl) : k ? "Tildala para dar de alta el proceso en la caja" : "Pendiente";
+  return `<div class="pchip pcaja ${est} ${enSec ? "ensec" : ""}" title="${esc(tit)}">
+    <label class="pc-chk"><input type="checkbox" data-prodok="${esc(it.id)}" ${h ? "checked" : ""} ${dis ? "disabled" : ""} aria-label="${k ? "Dar de alta" : "Marcar cumplida"} la caja ${esc(it.caja)}"><span class="pc-k">${esc(enSec ? String(it.caja).replace(/-(\d{3}|EXT)-(\d+)$/i, "-$2") : it.caja)}</span></label>
+    ${enSec ? `<span class="pc-c">${nfmt(prodUnid(it))}</span>` : `<small class="pc-n">Mod. <b>${esc(c ? c.modelo : it.modelo || "")}</b> · ${nfmt(prodUnid(it))} u.${it.nota ? " · " + esc(it.nota) : ""}</small>`}
     ${bl ? `<small class="pc-bl">${esc(faltaTxt(bl))}</small>` : ""}
     ${rs && c && !bl ? `<select data-prodr="${esc(it.id)}" aria-label="${esc(rs.n)} de ${esc(it.caja)}" ${S.canWrite ? "" : "disabled"}><option value="">${esc(rs.n)}…</option>${rs.ops.map(o => `<option ${it.r === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>` : ""}
     ${h ? `<small class="pc-w">✓ ${h.fuera ? "despachada" : `${h.r && k ? esc(h.r) + " · " : ""}${quien ? esc(quien) + " · " : ""}${h.f ? esc(ddmm(h.f)) : ""}${h.at ? " " + esc(horaDe(h.at)) : ""}`}</small>` : ""}
@@ -2193,7 +2213,7 @@ function prodChip(it, diaIso){
     <label class="pc-chk"><input type="checkbox" data-prodok="${esc(it.id)}" ${h ? "checked" : ""} ${!S.canWrite || (h && !puedeDes) ? "disabled" : ""} aria-label="Marcar ${esc(it.modelo)} ${esc(it.cant)} como cumplido"><span class="pc-m">${esc(it.modelo)}</span><span class="pc-c">${nfmt(Number(it.cant)||0)}</span></label>
     ${it.nota ? `<small class="pc-n">${esc(it.nota)}</small>` : ""}
     ${h ? `<small class="pc-w">✓ ${quien ? esc(quien) + " · " : ""}${esc(ddmm(h.f))}${h.hora ? " " + esc(h.hora) : ""}</small>` : ""}
-    ${editaProd() ? `<span class="pc-ad"><button class="link" data-prodedit="${esc(it.id)}" aria-label="Editar">Editar</button><button class="ib-x" data-proddel="${esc(it.id)}" aria-label="Borrar ${esc(it.modelo)}" title="Borrar">×</button></span>` : ""}
+    ${editaProd() ? `<span class="pc-ad">${prodConCajas(it.fila) ? `<button class="link" data-prodpick="${esc(it.fila)}-${it.dia}" data-mod="${esc(it.modelo)}" title="Agregar cajas de este modelo">+ cajas</button>` : ""}<button class="link" data-prodedit="${esc(it.id)}" aria-label="Editar">Editar</button><button class="ib-x" data-proddel="${esc(it.id)}" aria-label="Borrar ${esc(it.modelo)}" title="Borrar">×</button></span>` : ""}
   </div>`;
 }
 function prodForm(fila, dia, it){
@@ -2210,10 +2230,10 @@ function prodPicker(){
   const f = PROD_FILAS.find(x => x.id === K.fila); const dn = PROD_DIAS[K.dia]; const k = PROD_PASO[K.fila]; const rs = PROD_RESP[K.fila];
   const ya = new Set(prodSemana().filter(it => it.caja && it.fila === K.fila).map(it => it.caja));
   const q = norm(K.q);
-  const L = prodCandidatas(K.fila).filter(c => !ya.has(c.codigo) && (K.lin === "todas" || lineaDe(c) === K.lin) && (!q || match(c, q) || norm(c.modelo).includes(q)));
+  const L = prodCandidatas(K.fila).filter(c => !ya.has(c.codigo) && (!K.modelo || nmod(c.modelo) === nmod(K.modelo)) && (K.lin === "todas" || lineaDe(c) === K.lin) && (!q || match(c, q) || norm(c.modelo).includes(q)));
   const vis = L.slice(0, 150);
   return `<div class="pk-bg"><div class="pk" role="dialog" aria-label="Elegir cajas">
-    <div class="pk-h"><div><b>Elegir cajas</b><small>${esc(f.g)}${f.n ? " · " + esc(f.n) : ""} · ${esc(dn)} ${esc(ddmm(sumarDias(P.lunes, K.dia)))}</small></div><button class="btn" data-prodpkcancel="1">Cerrar</button></div>
+    <div class="pk-h"><div><b>Elegir cajas${K.modelo ? ` · modelo ${esc(K.modelo)}` : ""}</b><small>${esc(f.g)}${f.n ? " · " + esc(f.n) : ""} · ${esc(dn)} ${esc(ddmm(sumarDias(P.lunes, K.dia)))}</small></div><button class="btn" data-prodpkcancel="1">Cerrar</button></div>
     <p class="pk-hint">${ya.size ? (ya.size === 1 ? "No aparece la caja que ya está" : `No aparecen las ${ya.size} cajas que ya están`) + " en esta fila esta semana (cada caja va en un solo día). " : ""}${k ? `Aparecen las cajas que todavía no tienen <b>${esc((STAGES[k] && STAGES[k].label) || proc(k).n)}</b>. Al tildarlas en la hoja se da de alta ese proceso en la caja.` : `${PROD_PEND[K.fila] ? "Aparecen las cajas que todavía no terminaron Patillas. " : ""}Esta fila no cambia nada en la caja: al tildarla solo queda marcada como cumplida.${K.fila !== "patGrab" && PROD_PEND[K.fila] ? " El proceso Patillas se da de alta en Listo para salir › Grabado." : ""}`}</p>
     <div class="pk-tools"><input type="search" id="pkQ" value="${esc(K.q)}" placeholder="Buscar caja, modelo o cliente" aria-label="Buscar caja">
       <span class="views">${[["todas","Todas"],["receta","Receta"],["sol","Sol"]].map(([v,n]) => `<button data-prodpklin="${v}" class="${K.lin===v?"on":""}">${n}</button>`).join("")}</span></div>
@@ -2224,25 +2244,50 @@ function prodPicker(){
     <div class="pk-f"><span>${K.sel.size} caja${K.sel.size === 1 ? "" : "s"} elegida${K.sel.size === 1 ? "" : "s"}</span><button class="btn primary" data-prodpkok="1" ${K.sel.size ? "" : "disabled"}>Agregar a la hoja</button></div>
   </div></div>`;
 }
+function prodSecciones(L, f, d){
+  const P = S.prod; const hoy = today(); const m = new Map(); const sueltos = [];
+  for (const it of L){ const k = nmod(it.modelo) || "—"; if (!m.has(k)) m.set(k, { k, mod: it.modelo || "—", obj: null, cajas: [] });
+    const sc = m.get(k); if (it.caja) sc.cajas.push(it); else if (!sc.obj) sc.obj = it; else sueltos.push(it); }
+  const out = [];
+  for (const sc of m.values()){
+    if (!sc.cajas.length){ out.push(prodChip(sc.obj, d.iso)); continue; }
+    if (sc.obj && P.edit === sc.obj.id && editaProd()){ out.push(prodForm(sc.obj.fila, sc.obj.dia, sc.obj)); }
+    const key = `${f.id}|${d.i}|${sc.k}`; const ab = P.secAb && P.secAb.has(key);
+    const n = sc.cajas.length, nk = sc.cajas.filter(it => prodHechoDe(it)).length;
+    const u = sc.cajas.reduce((a, it) => a + prodUnid(it), 0);
+    const est = nk === n ? "ok" : d.iso < hoy ? "late" : d.iso === hoy ? "hoy" : "";
+    const mod = sc.obj ? sc.obj.modelo : (sc.cajas[0].modelo || sc.mod);
+    out.push(`<div class="psec ${est} ${ab ? "ab" : ""}">
+      <div class="psec-h"><button class="psec-t" data-prodsec="${esc(key)}" aria-expanded="${!!ab}" title="${ab ? "Ocultar cajas" : "Ver cajas"}"><span class="psec-fl">${ab ? "▾" : "▸"}</span><b class="pc-m">${esc(mod)}</b><span class="pc-c">${nfmt(sc.obj ? Number(sc.obj.cant) || u : u)}</span></button>
+        <span class="psec-n" title="${nk} de ${n} cajas cumplidas">${nk}/${n}</span></div>
+        ${editaProd() && ab ? `<span class="pc-ad">${prodConCajas(f.id) ? `<button class="link" data-prodpick="${esc(f.id)}-${d.i}" data-mod="${esc(mod)}" title="Agregar cajas de ${esc(mod)}">+</button>` : ""}${sc.obj ? `<button class="link" data-prodedit="${esc(sc.obj.id)}" title="Editar modelo y cantidad">Editar</button>` : ""}<button class="link psec-del" data-prodsecdel="${esc(key)}" aria-label="Borrar ${esc(mod)} y sus cajas" title="Borrar el modelo y sus cajas">Borrar</button></span>` : ""}
+      ${sc.obj && sc.obj.nota ? `<small class="pc-n">${esc(sc.obj.nota)}</small>` : ""}
+      ${sc.obj && Number(sc.obj.cant) && Number(sc.obj.cant) !== u ? `<small class="pc-n">${nfmt(u)} u. en cajas</small>` : ""}
+      ${ab ? `<div class="psec-b">${sc.cajas.map(it => prodChipCaja(it, d.iso, true)).join("")}</div>` : ""}
+    </div>`);
+  }
+  return out.join("") + sueltos.map(it => prodChip(it, d.iso)).join("");
+}
 function renderProduccion(){
   const P = prodVista(); asegurarProd();
   const filasOk = new Set(PROD_FILAS.map(f => f.id)); const items = prodSemana().filter(it => filasOk.has(it.fila)); const hoy = today();
   const dias = PROD_DIAS.map((n, i) => ({ n, i, iso: sumarDias(P.lunes, i) }));
   const enCelda = (f, d) => items.filter(it => it.fila === f && it.dia === d);
   const ok = it => !!prodHechoDe(it);
-  const tot = L => L.reduce((a, it) => a + prodUnid(it), 0);
-  const totOk = L => L.filter(ok).reduce((a, it) => a + prodUnid(it), 0);
-  const nOk = items.filter(ok).length;
-  const nLate = items.filter(it => !ok(it) && sumarDias(P.lunes, it.dia) < hoy).length;
+  const C = L => L.filter(it => prodCuenta(it, items));
+  const tot = L => C(L).reduce((a, it) => a + prodUnid(it), 0);
+  const totOk = L => C(L).filter(ok).reduce((a, it) => a + prodUnid(it), 0);
+  const nOk = C(items).filter(ok).length;
+  const nLate = C(items).filter(it => !ok(it) && sumarDias(P.lunes, it.dia) < hoy).length;
   const esEsta = P.lunes === lunesDe(hoy);
   const grupos = []; for (const f of PROD_FILAS){ const g = grupos[grupos.length-1]; if (g && g.g === f.g) g.filas.push(f); else grupos.push({ g: f.g, filas: [f] }); }
   const celda = (f, d) => { const L = enCelda(f.id, d.i); const key = `${f.id}-${d.i}`; const adding = P.add === key;
-    if (P.min.has(f.id)){ const n = L.length, nk = L.filter(ok).length, late = n > nk && d.iso < hoy;
+    if (P.min.has(f.id)){ const n = C(L).length, nk = C(L).filter(ok).length, late = n > nk && d.iso < hoy;
       return `<td class="pc pmin-c ${d.iso === hoy ? "hoy" : ""}">${n ? `<button class="pmini ${nk === n ? "ok" : late ? "late" : ""}" data-prodmin="${esc(f.id)}" title="Ver ${esc(f.g)} ${esc(f.n)}">${nk}/${n}${tot(L) ? ` · ${nfmt(tot(L))} u.` : ""}</button>` : ""}</td>`; }
     const menu = P.comp && P.menu !== key && !adding;
-    return `<td class="pc ${d.iso === hoy ? "hoy" : ""}">${L.map(it => prodChip(it, d.iso)).join("")}
+    return `<td class="pc ${d.iso === hoy ? "hoy" : ""}">${prodSecciones(L, f, d)}
       ${adding ? prodForm(f.id, d.i) : !editaProd() ? "" : menu ? `<button class="padd" ${prodConCajas(f.id) ? `data-prodmenu="${esc(key)}"` : `data-prodadd="${esc(key)}"`} aria-label="Agregar a ${esc(f.g)} ${esc(f.n)} el ${esc(d.n)}">+</button>` : `<div class="padd2"><button class="padd" data-prodadd="${esc(f.id)}-${d.i}" aria-label="Agregar modelo y cantidad a ${esc(f.g)} ${esc(f.n)} el ${esc(d.n)}" title="Modelo y cantidad">+ Modelo</button>${prodConCajas(f.id) ? `<button class="padd" data-prodpick="${esc(f.id)}-${d.i}" aria-label="Elegir cajas para ${esc(f.g)} ${esc(f.n)} el ${esc(d.n)}" title="Elegir cajas">+ Cajas</button>` : ""}</div>`}
-      ${L.length > 1 ? `<div class="psum">${nfmt(totOk(L))} / ${nfmt(tot(L))}</div>` : ""}</td>`; };
+      ${C(L).length > 1 ? `<div class="psum">${nfmt(totOk(L))} / ${nfmt(tot(L))}</div>` : ""}</td>`; };
   const filasHTML = grupos.map(g => g.filas.map((f, k) => `<tr class="${k === 0 ? "pg-ini" : ""} ${P.min.has(f.id) ? "pmin-r" : ""}">
       ${k === 0 ? `<th class="pg" rowspan="${g.filas.length}" ${f.n ? "" : `colspan="2"`}>${f.n ? esc(g.g) : `<button class="pmin-b" data-prodmin="${esc(f.id)}" aria-expanded="${!P.min.has(f.id)}" title="${P.min.has(f.id) ? "Expandir" : "Minimizar"}">${P.min.has(f.id) ? "▸" : "▾"} ${esc(g.g)}</button>`}</th>` : ""}${f.n ? `<th class="pf"><button class="pmin-b" data-prodmin="${esc(f.id)}" aria-expanded="${!P.min.has(f.id)}" title="${P.min.has(f.id) ? "Expandir" : "Minimizar"}">${P.min.has(f.id) ? "▸" : "▾"} ${esc(f.n)}</button></th>` : ""}
       ${dias.map(d => celda(f, d)).join("")}
@@ -2256,7 +2301,7 @@ function renderProduccion(){
     <div class="psem"><span class="views"><button data-prodcomp="0" class="${!P.comp?"on":""}" aria-pressed="${!P.comp}">Detallada</button><button data-prodcomp="1" class="${P.comp?"on":""}" aria-pressed="${P.comp}">Compacta</button></span><button class="btn" data-prodminall="${P.min.size >= PROD_FILAS.length ? "0" : "1"}">${P.min.size >= PROD_FILAS.length ? "Expandir todo" : "Minimizar todo"}</button><button class="btn" data-prodsem="-7" aria-label="Semana anterior">←</button><b>${esc(ddmm(P.lunes))} – ${esc(ddmm(sumarDias(P.lunes, 4)))}</b><button class="btn" data-prodsem="7" aria-label="Semana siguiente">→</button>${esEsta ? "" : `<button class="btn" data-prodsem="0">Esta semana</button>`}</div></div>
     ${P.loading ? `<div class="empty"><b>Cargando…</b></div>` : `
     <div class="kpis">
-      <div class="kpi"><span>Objetivos</span><b>${items.length}</b><small>${nfmt(tot(items))} u.</small></div>
+      <div class="kpi"><span>Objetivos</span><b>${C(items).length}</b><small>${nfmt(tot(items))} u.</small></div>
       <div class="kpi"><span>Cumplidos</span><b>${nOk}</b><small>${nfmt(totOk(items))} u.</small></div>
       <div class="kpi"><span>Atrasados</span><b class="${nLate ? "lateb" : ""}">${nLate}</b><small>de días que ya pasaron</small></div>
     </div>
@@ -2280,12 +2325,18 @@ async function prodClick(t){
   if (t.dataset.prodsem != null){ const n = Number(t.dataset.prodsem); P.lunes = n === 0 ? lunesDe(today()) : sumarDias(P.lunes, n); P.add = P.edit = P.atr = null; render(); return true; }
   if (t.dataset.prodadd){ P.menu = null; P.add = t.dataset.prodadd; P.edit = null; P.atr = null; render(); const [f, d] = t.dataset.prodadd.split("-"); const el = document.getElementById(`pf-m-${f}-${d}`); if (el) el.focus(); return true; }
   if (t.dataset.prodedit){ P.edit = t.dataset.prodedit; P.add = null; P.atr = null; render(); const el = document.getElementById(`pf-m-${t.dataset.prodedit}`); if (el) el.focus(); return true; }
+  if (t.dataset.prodsec){ P.secAb = P.secAb || new Set(); const k = t.dataset.prodsec; if (P.secAb.has(k)) P.secAb.delete(k); else P.secAb.add(k); render(true); return true; }
+  if (t.dataset.prodsecdel){ if (!editaProd()) return true; const [fila, d, k] = t.dataset.prodsecdel.split("|");
+    const prev = prodSemana(); const quita = prev.filter(it => it.fila === fila && it.dia === Number(d) && (nmod(it.modelo) || "—") === k);
+    await guardarProdItems(prev.filter(it => !quita.includes(it)));
+    for (const it of quita) S.db.collection("prodHecho").doc(`${P.lunes}_${it.id}`).delete().catch(() => {});
+    toast(`Se borró el modelo ${esc(quita[0] ? quita[0].modelo : k)} con ${quita.filter(it => it.caja).length} caja(s) de la hoja`, async () => { await guardarProdItems([...prodSemana(), ...quita]); }); return true; }
   if (t.dataset.prodcancel){ P.add = P.edit = P.atr = null; P.menu = null; render(); return true; }
   if (t.dataset.prodmin){ const f = t.dataset.prodmin; if (P.min.has(f)) P.min.delete(f); else P.min.add(f); prodGuardarVista(); render(true); return true; }
   if (t.dataset.prodminall){ P.min = t.dataset.prodminall === "1" ? new Set(PROD_FILAS.map(f => f.id)) : new Set(); prodGuardarVista(); render(true); return true; }
   if (t.dataset.prodcomp){ P.comp = t.dataset.prodcomp === "1"; P.menu = null; prodGuardarVista(); render(true); return true; }
   if (t.dataset.prodmenu){ P.menu = t.dataset.prodmenu; render(true); return true; }
-  if (t.dataset.prodpick){ P.menu = null; const [fila, d] = t.dataset.prodpick.split("-"); P.pick = { fila, dia: Number(d), q: "", lin: "todas", sel: new Set(), r: "" }; P.add = P.edit = P.atr = null; render(); const el = document.getElementById("pkQ"); if (el) el.focus(); return true; }
+  if (t.dataset.prodpick){ P.menu = null; const [fila, d] = t.dataset.prodpick.split("-"); P.pick = { fila, dia: Number(d), q: "", lin: "todas", sel: new Set(), r: "", modelo: t.dataset.mod || "" }; P.add = P.edit = P.atr = null; render(); const el = document.getElementById("pkQ"); if (el) el.focus(); return true; }
   if (t.dataset.prodpkcancel){ P.pick = null; render(); return true; }
   if (t.dataset.prodpklin){ if (P.pick){ P.pick.lin = t.dataset.prodpklin; render(true); } return true; }
   if (t.dataset.prodpkok){
@@ -2294,7 +2345,9 @@ async function prodClick(t){
     const ya = new Set(items.filter(it => it.caja && it.fila === K.fila).map(it => it.caja));
     for (const cod of K.sel){ const c = S.cajas.get(cod); if (!c || ya.has(cod)) continue; ya.add(cod);
       items.push({ id: prodId(), fila: K.fila, dia: K.dia, caja: cod, modelo: c.modelo || "", cant: Number(c.cantidad) || 0, ...(K.r ? { r: K.r } : {}) }); }
-    const n = K.sel.size; P.pick = null; await guardarProdItems(items); toast(`Se agregaron ${n} caja${n === 1 ? "" : "s"} a la hoja`); return true;
+    const n = K.sel.size; P.secAb = P.secAb || new Set();
+    for (const cod of K.sel){ const c = S.cajas.get(cod); if (c) P.secAb.add(`${K.fila}|${K.dia}|${nmod(c.modelo) || "—"}`); }
+    P.pick = null; await guardarProdItems(items); toast(`Se agregaron ${n} caja${n === 1 ? "" : "s"} a la hoja`); return true;
   }
   if (t.dataset.prodsave){
     if (!editaProd()) return true;
@@ -2348,9 +2401,19 @@ async function prodAlta(t, it){
   const ahora = new Date(); const hora = horaDe(ahora.getTime());
   S.db.collection("prodHecho").doc(`${P.lunes}_${it.id}`).set({ semana: P.lunes, item: it.id, fila: it.fila, dia: it.dia, caja: it.caja, modelo: it.modelo || c.modelo || "", cant: Number(c.cantidad) || 0, f: today(), hora, at: Date.now(), ...(r ? { r } : {}), ...(S.uid ? { por: S.uid } : {}) }).catch(() => {});
 }
+async function prodDeshacer(t, it){
+  const k = PROD_PASO[it.fila]; const c = S.cajas.get(it.caja); const e = c && c.procesos && c.procesos[k];
+  const no = msg => { t.checked = true; toast(msg, null, true); };
+  if (!c) return no("La caja ya se despachó: no se puede deshacer desde acá.");
+  if (!e || !e.f) return no("Este proceso quedó hecho con el proceso anterior de Patillas; deshacelo desde el detalle de la caja (Ver).");
+  if (!puedeProc(k)) return no("Tu cuenta no puede deshacer este proceso.");
+  const p = proc(k); if (p.grupo && k === p.grupo.ini && done(c, p.grupo.fin)) return no(`Primero deshacé “${p.grupo.n} terminado” en la caja.`);
+  await deshacer(it.caja, k, false, e.mov, e.reg);
+  S.db.collection("prodHecho").doc(`${S.prod.lunes}_${it.id}`).delete().catch(() => {});
+}
 async function prodToggle(t){
   const P = S.prod; const id = t.dataset.prodok; const it = prodSemana().find(x => x.id === id); if (!it) return;
-  if (it.caja && PROD_PASO[it.fila]){ if (t.checked) await prodAlta(t, it); else { t.checked = true; toast("Para deshacer, abrí la caja con “Ver” y tocá Deshacer en ese proceso.", null, true); } return; }
+  if (it.caja && PROD_PASO[it.fila]){ if (t.checked) await prodAlta(t, it); else await prodDeshacer(t, it); return; }
   const h = P.hechos.get(id);
   if (t.checked && !h){
     const ahora = new Date(); const hora = String(ahora.getHours()).padStart(2,"0") + ":" + String(ahora.getMinutes()).padStart(2,"0");
