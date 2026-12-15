@@ -768,6 +768,8 @@ function moverTabs(dir){ const n = document.getElementById("tabs"); if (!n) retu
   if (sig) sig.click(); }
 document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("#tabIzq,#tabDer"); if (b) moverTabs(b.id === "tabIzq" ? -1 : 1); });
 window.addEventListener("resize", () => flechasTabs());
+document.addEventListener("wheel", ev => { const n = ev.target.closest && ev.target.closest("#tabs"); if (!n || n.scrollWidth <= n.clientWidth) return;
+  const d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY; if (!d) return; ev.preventDefault(); n.scrollLeft += d; }, { passive: false });
 function renderTabs(){
   const counts = {}; for (const p of tabsLinea()) counts[p.k] = !S.loaded ? "·" : GRUPOS[p.k] ? pendientes(GRUPOS[p.k].L).length + pendientes(GRUPOS[p.k].P).length : pendientes(p).length;
   const activas = S.loaded ? [...S.cajas.values()].filter(c=>c.activa && enLinea(c)).length : "·";
@@ -864,7 +866,12 @@ function renderProceso(p){
   const ids = new Set(all.map(c=>c.codigo));
   for (const id of [...S.sel]) if (!ids.has(id)) S.sel.delete(id);
   const shown = list.slice(0, S.shown);
-  const recent = S.recent.filter(r => r.k === p.k).slice(0,8);
+  /* Hechas en los últimos 7 días (por cualquier cuenta), para poder deshacer una caja marcada por error */
+  const desde7 = sumarDias(today(), -6), qn = norm(S.q);
+  const recent = [...S.cajas.values()].filter(c => { const e = c.procesos && c.procesos[p.k]; return e && e.f && e.f !== "?" && e.f >= desde7 && !e.no && lineaDe(c) === S.linea && (!qn || match(c, qn)); })
+    .map(c => { const e = c.procesos[p.k]; return { codigo: c.codigo, f: e.f, at: e.at || 0, hora: e.at ? horaDe(e.at) : "", r: e.r, por: e.por, mov: e.mov, reg: e.reg }; })
+    .sort((a,b) => (b.f||"").localeCompare(a.f||"") || b.at - a.at).slice(0, S.recentAll ? 300 : 12);
+  const nRecent = [...S.cajas.values()].filter(c => { const e = c.procesos && c.procesos[p.k]; return e && e.f && e.f !== "?" && e.f >= desde7 && !e.no && lineaDe(c) === S.linea && (!qn || match(c, qn)); }).length;
   const needResp = p.resp && !S.resp[p.k];
   const nSel = S.sel.size; const allSel = list.length > 0 && list.every(c=>S.sel.has(c.codigo));
   const bar = S.loaded && list.length ? `<div class="bulk">
@@ -888,7 +895,8 @@ function renderProceso(p){
     </div>
     ${p.k==="calibrado"?`<div class="hint">En cada caja elegí la base de cada cristal: ves cuánto stock queda de esa base. Al calibrar se descuenta solo.</div>`:p.etapa==="lista"?`<div class="hint">${esc(p.grupo.hintLista)}</div>`:p.etapa==="proceso"?`<div class="hint">${esc((S.linea==="sol"&&p.grupo.hintProcSol)||p.grupo.hintProc)}</div>`:p.resp?`<div class="hint">El responsable elegido se guarda con cada caja que termines.</div>`:""}
     ${body}
-    ${recent.length?`<h3 class="sub">${p.etapa==="lista"?"Empezadas recién":"Terminadas recién"}</h3><div class="tablewrap"><table><thead><tr><th>Caja</th><th>Hora</th>${p.resp?"<th>Responsable</th>":""}<th></th></tr></thead><tbody>${recent.map(r=>`<tr><td class="c">${esc(r.codigo)}</td><td>${esc(r.hora)}</td>${p.resp?`<td>${esc(r.r||"")}</td>`:""}<td><button class="btn" style="padding:4px 10px" data-undo="${esc(r.codigo)}" data-k="${p.k}">Deshacer</button></td></tr>`).join("")}</tbody></table></div>`:""}`;
+    ${recent.length?`<h3 class="sub">${p.etapa==="lista"?"Empezadas":"Terminadas"} en los últimos 7 días <small style="font-weight:400;color:var(--muted)">· si marcaste una caja que no iba, tocá Deshacer</small></h3><div class="tablewrap"><table><thead><tr><th>Caja</th><th>Fecha</th>${p.resp?"<th>Responsable</th>":""}<th>Quién</th><th></th></tr></thead><tbody>${recent.map(r=>{ const c = S.cajas.get(r.codigo); const bloq = p.grupo && p.k === p.grupo.ini && c && done(c, p.grupo.fin);
+      return `<tr><td class="c"><button class="code" style="font-size:12.5px" data-open="${esc(r.codigo)}">${esc(r.codigo)}</button></td><td>${esc(ddmm(r.f))}${r.hora?` ${esc(r.hora)}`:""}</td>${p.resp?`<td>${esc(r.r||"")}</td>`:""}<td>${esc(r.por ? nombreDe(r.por) || "" : "")}</td><td>${S.canWrite&&puedeProc(p.k)?(bloq?`<small class="hint" style="margin:0">Primero deshacé “terminado”</small>`:`<button class="btn" style="padding:4px 10px" data-undo="${esc(r.codigo)}" data-k="${p.k}">Deshacer</button>`):""}</td></tr>`; }).join("")}</tbody></table></div>${nRecent > recent.length || S.recentAll ? `<div class="more"><button class="btn" id="recentAll">${S.recentAll ? "Ver menos" : `Ver las ${nRecent}`}</button></div>` : ""}`:""}`;
 }
 function notFound(q, p){
   const c = S.cajas.get(q);
@@ -2805,7 +2813,8 @@ document.addEventListener("click", async ev => {
   if (t.dataset.patsub){ S.patSub = t.dataset.patsub; S.shown = PAGE; S.sel.clear(); try{localStorage.setItem("cu.patsub",S.patSub);}catch(e){} render(); return; }
   if (t.dataset.etapa && !t.dataset.goto && GRUPOS[S.tab]){ S.etapas[S.tab] = t.dataset.etapa; S.shown = PAGE; S.sel.clear(); try{localStorage.setItem("cu.etapas",JSON.stringify(S.etapas));}catch(e){} render(); return; }
   if (t.dataset.fin){ const p = curProc(); return p && terminar(t.dataset.fin, p.k); }
-  if (t.dataset.undo) return deshacer(t.dataset.undo, t.dataset.k);
+  if (t.id === "recentAll"){ S.recentAll = !S.recentAll; render(true); return; }
+  if (t.dataset.undo){ const c = S.cajas.get(t.dataset.undo); const e = c && c.procesos && c.procesos[t.dataset.k]; return deshacer(t.dataset.undo, t.dataset.k, false, e && e.mov, e && e.reg); }
   if (t.dataset.marcar) return marcarManual(t.dataset.marcar, t.dataset.k);
   if (t.dataset.open){ S.drawer = t.dataset.open; S.confirmCancel = false; S.drawerDoc = null;
     if (!S.cajas.has(S.drawer) && S.db){ try { const s = await S.db.collection("cajas").doc(S.drawer).get(); if (s.exists) S.drawerDoc = s.data(); } catch(e){} }
