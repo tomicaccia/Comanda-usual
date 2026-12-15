@@ -1245,7 +1245,7 @@ function rotulosDe(cajas){
 }
 function pdfRotulos(rotulos){
   const d = PdfDoc(210, 297); const m = 8, w = 194, hH = 8, chH = 6, rH = 7, gapR = 7;
-  const cols = [ ["Color",58], ["D",11], ["I",11], ["Cantidad",30], ["Torno",42], ["TAMPO",42] ];
+  const cols = [ ["Color",58], ["D",11], ["I",11], ["Cantidad",30], ["Cutter",42], ["Tampo",42] ];
   const xs = []; let acc = m; for (const [,cw] of cols){ xs.push(acc); acc += cw; } xs.push(m + w);
   let y = 297;
   for (const r of rotulos){
@@ -1297,7 +1297,7 @@ function rotuloHTML(r){
   const filas = Math.max(3, r.colores.length);
   return `<div class="paper rotulo"><table>
     <thead><tr><th class="rl">N° pedido <b>${esc(r.pedido)}</b></th><th class="di">D</th><th class="di">I</th><th colspan="3">Modelo <b>${esc(r.modelo)}</b></th></tr>
-    <tr class="sub"><th>Color</th><th></th><th></th><th>Cantidad</th><th>Torno</th><th>TAMPO</th></tr></thead>
+    <tr class="sub"><th>Color</th><th></th><th></th><th>Cantidad</th><th>Cutter</th><th>Tampo</th></tr></thead>
     <tbody>${Array.from({length: filas}, (_,i) => { const c = r.colores[i]; return `<tr><td>${c?esc(c.color):""}</td><td></td><td></td><td>${c?c.cant:""}</td><td></td><td></td></tr>`; }).join("")}
     <tr class="rtot"><td>Total</td><td></td><td></td><td>${r.total}</td><td></td><td></td></tr></tbody></table></div>`;
 }
